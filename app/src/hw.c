@@ -1,6 +1,6 @@
 /*
  * Side button, backlight, vibration motor, battery and charger, and the touch
- * controller (which M0 only puts to sleep).
+ * controller (which JMC OS only puts to sleep so far).
  */
 #include "hw.h"
 
@@ -25,8 +25,10 @@ static const struct device *const touch_bus = DEVICE_DT_GET(DT_BUS(DT_NODELABEL(
 #define TOUCH_ADDR DT_REG_ADDR(DT_NODELABEL(touch))
 
 static struct gpio_callback button_cb;
+static struct gpio_callback charging_cb;
 static struct k_sem *ui_wake;
 static atomic_t presses_pending;
+static atomic_t long_pending;
 static uint32_t pressed_at;
 static bool was_down;
 static bool boot_hold; /* still held from power-on: its release is not a press */
@@ -53,6 +55,8 @@ static void button_isr(const struct device *port, struct gpio_callback *cb, uint
 			boot_hold = false;
 		} else if (held >= DEBOUNCE_MS && held < SHORT_PRESS_MAX_MS) {
 			atomic_inc(&presses_pending);
+		} else if (held >= HW_HOLD_MENU_MS && held < HW_HOLD_REBOOT_MS) {
+			atomic_set(&long_pending, 1);
 		}
 	}
 	was_down = down;
@@ -62,6 +66,24 @@ static void button_isr(const struct device *port, struct gpio_callback *cb, uint
 bool hw_button_down(void)
 {
 	return gpio_pin_get_dt(&button) > 0;
+}
+
+uint32_t hw_button_held_ms(void)
+{
+	unsigned int key = irq_lock();
+	bool counting = was_down && !boot_hold;
+	uint32_t since = pressed_at;
+
+	irq_unlock(key);
+	if (!counting || !hw_button_down()) {
+		return 0;
+	}
+	return k_uptime_get_32() - since;
+}
+
+bool hw_button_take_long(void)
+{
+	return atomic_cas(&long_pending, 1, 0);
 }
 
 bool hw_button_take_press(void)
@@ -75,6 +97,14 @@ bool hw_button_take_press(void)
 		}
 	} while (!atomic_cas(&presses_pending, v, v - 1));
 	return true;
+}
+
+static void charging_isr(const struct device *port, struct gpio_callback *cb, uint32_t pins)
+{
+	ARG_UNUSED(port);
+	ARG_UNUSED(cb);
+	ARG_UNUSED(pins);
+	k_sem_give(ui_wake);
 }
 
 static void backlight_off(struct k_work *w)
@@ -101,6 +131,14 @@ void hw_buzz(uint32_t ms)
 {
 	gpio_pin_set_dt(&vibe, 1);
 	k_work_reschedule(&vibe_off_work, K_MSEC(ms));
+}
+
+void hw_outputs_off(void)
+{
+	k_work_cancel_delayable(&backlight_off_work);
+	k_work_cancel_delayable(&vibe_off_work);
+	gpio_pin_set_dt(&backlight, 0);
+	gpio_pin_set_dt(&vibe, 0);
 }
 
 /*
@@ -152,7 +190,8 @@ const char *hw_touch_status(void)
 /*
  * The CST816S scans (and draws current) after power-up. Reset it, give it time
  * to boot, then send it to deep sleep (register 0xE5 = 0x03), as Espruino does
- * when the watch locks. Only a reset wakes it, which M1 will do when touch is used.
+ * when the watch locks. Only a reset wakes it, which a later milestone will do
+ * when touch is used.
  */
 static void touch_sleep(void)
 {
@@ -189,6 +228,10 @@ int hw_init(struct k_sem *wake)
 	gpio_init_callback(&button_cb, button_isr, BIT(button.pin));
 	err |= gpio_add_callback_dt(&button, &button_cb);
 	err |= gpio_pin_interrupt_configure_dt(&button, GPIO_INT_EDGE_BOTH);
+	/* Charger in or out redraws the screen at once (edge-sensed, no GPIOTE channel). */
+	gpio_init_callback(&charging_cb, charging_isr, BIT(charging.pin));
+	err |= gpio_add_callback_dt(&charging, &charging_cb);
+	err |= gpio_pin_interrupt_configure_dt(&charging, GPIO_INT_EDGE_BOTH);
 
 	if (adc_is_ready_dt(&batt)) {
 		err |= adc_channel_setup_dt(&batt);

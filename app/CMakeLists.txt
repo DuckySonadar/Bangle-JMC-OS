@@ -23,7 +23,12 @@ target_sources(app PRIVATE
   src/wdog.c
   src/lcd.c
   src/hw.c
+  src/power.c
+  src/store.c
+  src/clock.c
+  src/ble.c
   src/ui/gfx.c
   src/ui/fonts.c
+  src/ui/caltime.c
   src/ui/screens.c
 )

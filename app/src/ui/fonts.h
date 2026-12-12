@@ -3,6 +3,7 @@
 #include "font.h"
 
 extern const struct font font_anton_80; /* Anton-Regular.ttf 80px */
+extern const struct font font_anton_52; /* Anton-Regular.ttf 52px */
 extern const struct font font_anton_34; /* Anton-Regular.ttf 34px */
 extern const struct font font_anton_26; /* Anton-Regular.ttf 26px */
 extern const struct font font_dep_11; /* DepartureMono-Regular.otf 11px */

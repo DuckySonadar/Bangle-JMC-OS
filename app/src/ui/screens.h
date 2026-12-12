@@ -1,32 +1,85 @@
-/* The M0 screens. Pure drawing code: state in, pixels out. */
+/* The JMC OS screens. Pure drawing code: state in, pixels out. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "caltime.h"
 #include "gfx.h"
 
-enum m0_screen {
-	M0_SPLASH,
-	M0_HEARTBEAT,
-	M0_DIAG,
-	M0_HOLD,
-	M0_REBOOTING,
+enum ui_screen {
+	UI_SPLASH,
+	UI_FACE,
+	UI_STATUS,
+	UI_SYSTEM,
+	UI_PAIR,
+	UI_HOLD,
+	UI_REBOOT,
+	UI_OFF,
 };
 
-struct m0_state {
-	enum m0_screen screen;
+/* Bluetooth states the screens show (ble.c fills them in). */
+enum ble_link {
+	BLE_LINK_OFF,
+	BLE_LINK_ERROR,
+	BLE_LINK_ADVERTISING,
+	BLE_LINK_CONNECTED, /* connected, not encrypted yet */
+	BLE_LINK_SECURE,    /* encrypted with a bonded or freshly paired phone */
+};
+
+enum ble_cts {
+	BLE_CTS_IDLE,
+	BLE_CTS_DISCOVERING,
+	BLE_CTS_READING,
+	BLE_CTS_SYNCED,
+	BLE_CTS_NOT_FOUND,
+	BLE_CTS_READ_FAILED,
+	BLE_CTS_BAD_VALUE,
+};
+
+enum ble_pair {
+	BLE_PAIR_NONE,
+	BLE_PAIR_CONFIRM, /* numeric comparison: press if the codes match */
+	BLE_PAIR_DISPLAY, /* passkey entry: type this code on the phone */
+	BLE_PAIR_ASK,     /* Just Works: press to allow */
+	BLE_PAIR_WAIT,    /* answered, waiting for the phone */
+	BLE_PAIR_DONE,
+	BLE_PAIR_FAILED,
+};
+
+struct ui_state {
+	enum ui_screen screen;
 	const char *build;       /* git describe of the firmware */
-	uint32_t uptime_s;
+	const char *milestone;   /* "M1" */
+
+	bool time_set;
+	struct caltime now;      /* local time, valid if time_set */
+	bool clock_24h;
+	int64_t since_sync_s;    /* -1 if never synced */
+
 	int batt_pct;            /* -1 if unknown */
 	int batt_mv;             /* -1 if unknown */
 	bool charging;
-	uint32_t presses;
-	const char *reset_long;  /* e.g. "WATCHDOG" */
-	const char *reset_short; /* e.g. "WDT" */
-	const char *lfclk;       /* 32 kHz clock source: "Crystal", "RC", ... */
+
+	enum ble_link link;
+	enum ble_cts cts;
+	int bonds;
+	const char *sec_err;     /* encryption failure on this connection, or NULL */
+
+	enum ble_pair pair;
+	uint32_t passkey;
+	const char *pair_msg;
+
+	uint32_t uptime_s;
+	const char *reset;       /* why the last restart happened */
+	const char *lfclk;       /* 32 kHz clock source */
+	const char *touch;       /* touch controller */
+	const char *accel;       /* accelerometer */
+	const char *flash;       /* external SPI flash */
+	const char *power;       /* DC/DC or LDO */
+	const char *store;       /* settings store in the storage partition */
 	bool wdt_running;
-	const char *touch;       /* touch controller: "Asleep", "No reply" */
-	int hold_left_s;         /* M0_HOLD: seconds until the reboot starts */
+
+	int hold_left_s;         /* UI_HOLD: seconds until the reboot */
 };
 
-void m0_draw(struct gfx *g, const struct m0_state *s);
+void ui_draw(struct gfx *g, const struct ui_state *s);

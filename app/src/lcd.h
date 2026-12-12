@@ -13,3 +13,6 @@ int lcd_flush(const struct gfx *g);
  * flickers visibly (Espruino uses ~120 Hz then, and a slow pulse otherwise).
  */
 void lcd_set_fast_vcom(bool fast);
+
+/* Blank the panel and stop the VCOM pulse, before powering down. */
+void lcd_off(void);

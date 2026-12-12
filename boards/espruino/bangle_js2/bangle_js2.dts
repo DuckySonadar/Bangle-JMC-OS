@@ -69,18 +69,29 @@
 		enable-gpios = <&gpio0 21 GPIO_ACTIVE_HIGH>;
 	};
 
-	/* Battery sense and charger status. */
+	/*
+	 * Battery sense and charger status, plus parts JMC OS only puts to sleep
+	 * for now, by bit-banging their pins (app/src/power.c): the 8 MB SPI
+	 * flash (D13-D16) and the KX023 accelerometer's own I2C pins (D37/D38).
+	 */
 	zephyr,user {
 		io-channels = <&adc 1>;
 		charging-gpios = <&gpio0 23 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 		touch-reset-gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+		flash-miso-gpios = <&gpio0 13 0>;
+		flash-cs-gpios = <&gpio0 14 0>;
+		flash-mosi-gpios = <&gpio0 15 0>;
+		flash-sck-gpios = <&gpio0 16 0>;
+		accel-scl-gpios = <&gpio1 5 0>;
+		accel-sda-gpios = <&gpio1 6 0>;
 	};
 };
 
-&reg1 {
-	/* The board has the DC/DC inductor fitted (Espruino enables it too). */
-	regulator-initial-mode = <NRF5X_REG_MODE_DCDC>;
-};
+/*
+ * The board has the DC/DC inductor fitted, but reg1 stays in LDO mode here on
+ * purpose: app/src/early_init.c turns the converter on itself, behind the same
+ * lockup guard Espruino uses, so a watch with a faulty converter still boots.
+ */
 
 &gpiote {
 	status = "okay";
@@ -92,7 +103,7 @@
 	 * Detect button edges with the port SENSE mechanism instead of a GPIOTE
 	 * channel, which would keep drawing current while the watch idles.
 	 */
-	sense-edge-mask = <(1 << 17)>;
+	sense-edge-mask = <((1 << 17) | (1 << 23))>; /* button, charger */
 };
 
 &gpio1 {

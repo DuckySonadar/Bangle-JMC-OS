@@ -9,24 +9,31 @@ It installs over Bluetooth from an iPhone through the watch's existing
 bootloader, and you can always flash Espruino back.
 **[How to install →](docs/FLASHING.md)**
 
-![M0 screens, rendered by the firmware's own drawing code](docs/design/m0-screens.png)
+![M1 screens, rendered by the firmware's own drawing code](docs/design/m1-screens.png)
 
 ## Status
 
 | Milestone | What it does | State |
 |---|---|---|
 | **M0 Heartbeat** | Boots through Espruino's bootloader and feeds its watchdog. Drives the display, button, buzzer, backlight and battery. Hold-to-reboot recovery. | **Runs on a watch.** Confirmed: install over Bluetooth, display, button, hold-to-reboot, watchdog, battery voltage, 32 kHz crystal, touch-chip sleep. Still to check: charger detection, battery life. |
-| M1 Clock | Watch face; pairs from iOS Settings; gets the time from the iPhone (Current Time Service); reconnects on its own | Next |
-| M2 Inbox | iPhone notifications through ANCS (no iOS app needed); answer or decline from the watch, by hand or by rules on app and category | Planned |
+| **M1 Clock** | Watch face; pairs from iOS Settings with a code check on the watch; gets the time from the iPhone (Current Time Service); reconnects on its own; turns off; records why it restarted; sleeps the parts it doesn't use yet | **Built, not yet run on a watch.** See [what to check](docs/FLASHING.md#what-id-like-you-to-check). |
+| M2 Inbox | iPhone notifications through ANCS (no iOS app needed); answer or decline from the watch, by hand or by rules on app and category | Next |
 
 Known on hardware:
 
 - **Installing:** the first install needs *Packets receipt notification*
   turned on in Nordic's DFU app. See [FLASHING.md](docs/FLASHING.md).
-- **RESET line:** on bootloaders before 2v26 it always reads *Power on*,
-  because the bootloader clears the reset reason before handing over.
-- **Not yet tested:** whether the three internal-flash storage pages survive
-  an update. Nothing uses them until M1.
+- **Pairing:** an iPhone that was paired with the watch under Espruino has to
+  forget it first, because JMC OS uses the same Bluetooth address.
+- **Reset reason:** bootloaders before 2v26 clear the chip's reset reason
+  before handing over. So JMC OS records its own restart causes in GPREGRET2,
+  which survives soft resets, CPU lockups and waking from off, but not a
+  watchdog reset ([Nordic DevZone](https://devzone.nordicsemi.com/f/nordic-q-a/54465/is-gpregret-preserved-after-watchdog-reset)).
+  That's why JMC OS reboots with a soft reset and keeps the watchdog as a
+  last resort.
+- **Not yet tested:** whether pairings in the three internal-flash storage
+  pages survive an update. Nordic's SDK 15 DFU code reserves three pages
+  below the bootloader for app data, so they should.
 
 ## Building
 
@@ -59,23 +66,30 @@ so the same build always gives the same zip.
 Other tools:
 
 - `python3 tools/preview.py` compiles the UI code for your computer and
-  renders the screens to `docs/design/m0-screens.png`. Needs a C compiler and
-  Pillow.
+  renders the screens to `docs/design/m1-screens.png`. It fails if any screen
+  draws text into the outermost two pixels. Needs a C compiler and Pillow.
+- `host/test_caltime.c` checks the calendar code against dates from Python's
+  `datetime`. The build command is at the top of the file.
+- `west build ... -- -DCONFIG_JMC_CLOCK_24H=y` builds a 24-hour clock face.
 - `python3 tools/mkfonts.py` regenerates `app/src/ui/fonts.c` from `fonts/`.
 
 ## Layout
 
 ```
 app/                 the firmware (Zephyr application)
-  src/early_init.c   first code after the bootloader: feed its watchdog, record reset reason
-  src/wdog.c         feeds the watchdog; hold-to-reboot escape hatch
+  src/early_init.c   first code after the bootloader: feed its watchdog, guarded DC/DC on, restart cause
+  src/wdog.c         feeds the watchdog while the main loop keeps its check-ins; hold-to-reboot backstop
+  src/power.c        turn off (System OFF), soft restart with a cause, SPI flash and accelerometer sleep
+  src/ble.c          advertising, pairing with a code check, bonds, time from the iPhone
+  src/clock.c        wall-clock time on top of the crystal-driven uptime counter
+  src/store.c        settings in the storage partition; clears Espruino's old pairing pages
   src/lcd.c          JDI LPM013M126 memory-LCD driver (176x176, 8 colours)
   src/hw.c           button, buzzer, backlight, battery, charger, touch sleep
-  src/ui/            1-bit fonts, 3-bit framebuffer drawing, screens
+  src/ui/            1-bit fonts, 3-bit framebuffer drawing, calendar maths, screens
 boards/espruino/bangle_js2/   board definition: pins, flash map that keeps Espruino's bootloader
 tools/               DFU packager and checker, screen preview, font rasteriser
-host/                builds the UI code for your computer, for previews
-docs/                install guide, design renders
+host/                builds the UI code for your computer: screen previews, calendar test
+docs/                install guide, plan, design renders
 ```
 
 ## Design
@@ -95,7 +109,8 @@ Type: **Anton** for display numerals and headings (the site's Impact
 fallback), **Departure Mono** for kickers and labels, **Inter Bold** for body
 text. All are pre-rendered to 1-bit bitmaps at their final pixel size.
 [`docs/design/m1-m2-mockups.png`](docs/design/m1-m2-mockups.png) shows the
-planned clock, pairing and notification screens.
+mockups the M1 clock and pairing screens follow, and the planned M2
+notification screens.
 
 ## Credits and licences
 
@@ -104,6 +119,8 @@ planned clock, pairing and notification screens.
   source (MPL-2.0). Espruino's bootloader stays on the watch.
 - Built on [Zephyr](https://zephyrproject.org) (Apache-2.0) and the
   [nRF Connect SDK](https://github.com/nrfconnect/sdk-nrf).
+- Calendar conversion uses Howard Hinnant's public-domain
+  [date algorithms](https://howardhinnant.github.io/date_algorithms.html).
 - Fonts, all under the SIL Open Font License 1.1, with licence texts in `fonts/`:
   - [Anton](https://github.com/googlefonts/AntonFont) by the Anton Project Authors
   - [Departure Mono](https://departuremono.com) by Helena Zhang

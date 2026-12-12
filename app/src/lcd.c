@@ -82,6 +82,14 @@ void lcd_set_fast_vcom(bool fast)
 	k_timer_start(&vcom_timer, p, p);
 }
 
+void lcd_off(void)
+{
+	/* What Espruino does before System OFF: stop VCOM and blank the panel. */
+	k_timer_stop(&vcom_timer);
+	gpio_pin_set_dt(&extcomin, 0);
+	gpio_pin_set_dt(&disp, 0);
+}
+
 int lcd_init(void)
 {
 	int err;

@@ -14,6 +14,7 @@
 | Orange | Solid red, no dithering. |
 | Espruino app ecosystem | Fine to leave. You can always flash back. |
 | Name | JMC OS |
+| Clock | 12-hour with AM/PM by default; 24-hour is a build option (`CONFIG_JMC_CLOCK_24H`). |
 
 ## Stack
 - **Zephyr RTOS via the nRF Connect SDK (v3.4.3)**, in C.
@@ -35,14 +36,17 @@
   |---|---|
   | `0x00000` | MBR + S140 v6 SoftDevice. Left in place: the bootloader boots through it. |
   | `0x26000` | JMC OS (828 KB available) |
-  | `0xF5000` | 3 storage pages: settings and bonds, from M1 |
+  | `0xF5000` | 3 storage pages: settings and bonds (Zephyr NVS). The SDK 15 DFU code reserves these 3 pages for app data, so updates should leave them alone. Espruino kept its bonds here in FDS format; M1 erases those once. |
   | `0xF8000` | Bootloader and its settings. Never written. |
 
 - **Watchdog:** the bootloader starts a 5 s hardware watchdog before jumping
   to the app (Espruino `targets/nrf5x_dfu/dfu_main.c`), and it can't be
-  stopped. JMC OS feeds it from its first instructions. Holding the button
-  5 s stops the feeding, so the watch resets about 5 s later. That reset is
-  the escape hatch.
+  stopped. JMC OS feeds it from its first instructions, and keeps feeding it
+  while the main loop meets the check-in deadline it sets itself each pass.
+- **Restarts:** JMC OS restarts with a soft reset and writes the reason to
+  GPREGRET2 first (`app/src/restart.h`). A watchdog reset would clear that
+  register, so the watchdog is only the last resort for a wedged system.
+  Holding the button 5 s restarts at once.
 
 ## iPhone integration
 | Want | How | iOS app needed? |
@@ -54,15 +58,17 @@
 | Text replies, "find my phone", alerts *on* the iPhone | Not possible over ANCS | Yes |
 | Music control | AMS, an easy later addition | No |
 
-(*) iOS exposing CTS comes from developer reports, not from Apple's
-documentation. It gets verified in M1. Fallbacks: GPS time, or a companion app.
+(*) iOS exposing CTS comes from developer reports (Espruino's iOS
+integration relies on it), not from Apple's documentation. M1 is the test.
+Fallbacks: GPS time, or a companion app.
 
 ## Milestones (each is a DFU zip to flash and report back on)
 - **M0 Heartbeat.** Boots through the bootloader and feeds the watchdog.
   Long-press reboot. Drivers for the display, backlight, button, buzzer and
-  battery. Proves the install/recover loop. *Built; awaiting a hardware test.*
-- **M1 Clock.** RTC timekeeping, watch face, pairing and bonding, CTS sync,
-  auto-reconnect, power off.
+  battery. Proves the install/recover loop. *Runs on a watch.*
+- **M1 Clock.** Timekeeping, watch face, pairing and bonding, CTS sync,
+  auto-reconnect, power off, restart causes, DC/DC behind Espruino's lockup
+  guard, unused parts asleep. *Built; awaiting a hardware test.*
 - **M2 Inbox.** ANCS notifications with a buzz, a notification card, an inbox
   list, and answer/decline. Rules decide per app and category: always ask,
   auto-decline, or just show.

@@ -23,7 +23,8 @@ MIDDOT = "·"  # used as a separator in the site's kickers; stored in slot 0x7F
 
 # name, file, pixel size, characters
 SPECS = [
-    ("font_anton_80", "Anton-Regular.ttf", 80, " 0123456789:JMCOS"),
+    ("font_anton_80", "Anton-Regular.ttf", 80, " 0123456789:-JMCOS"),
+    ("font_anton_52", "Anton-Regular.ttf", 52, " 0123456789-"),
     ("font_anton_34", "Anton-Regular.ttf", 34, ASCII),
     ("font_anton_26", "Anton-Regular.ttf", 26, ASCII),
     ("font_dep_11", "DepartureMono-Regular.otf", 11, ASCII + MIDDOT),
