@@ -124,8 +124,8 @@ You don't need to do anything.
 
 What the face shows:
 
-- **Top line:** the date, with AM/PM. A 24-hour clock is a build option
-  (`CONFIG_JMC_CLOCK_24H`). Tell me if you want it as the default.
+- **Top line:** the date, with AM/PM. The clock is 12-hour; a 24-hour face
+  is a build option (`CONFIG_JMC_CLOCK_24H`).
 - **Tag at top right:**
   - **LINK**: connected and encrypted.
   - **NO LINK**: paired, but the phone isn't connected.

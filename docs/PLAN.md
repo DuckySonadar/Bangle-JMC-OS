@@ -14,7 +14,7 @@
 | Orange | Solid red, no dithering. |
 | Espruino app ecosystem | Fine to leave. You can always flash back. |
 | Name | JMC OS |
-| Clock | 12-hour with AM/PM by default; 24-hour is a build option (`CONFIG_JMC_CLOCK_24H`). |
+| Clock | 12-hour with AM/PM by default. 24-hour stays a build option (`CONFIG_JMC_CLOCK_24H`). |
 
 ## Stack
 - **Zephyr RTOS via the nRF Connect SDK (v3.4.3)**, in C.
