@@ -124,9 +124,9 @@ with the same key, so the bootloader accepts it.
   check comes before any data is sent); data got lost on the way. Turn on
   *Packets receipt notification* (see "You need"), get back into update mode, and
   send it again.
-- **After a failed transfer the watch shows `LOCKUP`, then `CHECK STORAGE` /
-  `NO NEW FW`, again and again**: the firmware it's starting is crashing
-  before it can draw anything. My best explanation, from reading the
+- **After a failed transfer the watch shows `LOCKUP`, `CHECK STORAGE`,
+  `NO NEW FW`, `BOOTING...`, again and again**: the bootloader starts the
+  installed firmware, which crashes before it can draw anything. My best explanation, from reading the
   bootloader source rather than testing: when Espruino updates itself through
   the App Loader, it doesn't update the bootloader's record of how big the
   installed firmware is. A two-bank update stores incoming data straight
