@@ -23,6 +23,12 @@ on the firmware you had. From there you can retry, or put Espruino back.
   Don't unzip it.
 - **Nordic's free *nRF Device Firmware Update* app** from the App Store. Nordic's
   *nRF Connect for Mobile* has the same DFU feature if you already have it.
+- **One setting changed in that app, before you start:** tap **Settings**,
+  turn on **Packets receipt notification**, and set **Number of Packets** to
+  **4**. It's off by default. Without it the phone sends faster than the
+  bootloader (Nordic SDK 15) can keep up with while it erases flash. Data
+  gets dropped and the app stops with *Sending firmware failed*. A low number
+  only costs a few seconds for a file this small.
 - A watch with some charge.
 
 ## 1. Put the watch into update mode
@@ -54,7 +60,7 @@ How to get to that screen:
 
 ## 2. Send the update
 
-You have **about 30 seconds**: the bootloader gives up and restarts the
+Do this within **about 30 seconds**: the bootloader gives up and restarts the
 current firmware if nothing connects. If that happens, just repeat step 1.
 
 1. Open *nRF Device Firmware Update*.
@@ -63,7 +69,7 @@ current firmware if nothing connects. If that happens, just repeat step 1.
 4. **Start**.
 
 The watch shows `CONNECT`, then `STARTED`. JMC OS is about 58 KB, so the transfer takes
-seconds rather than minutes. The watch then restarts by itself.
+well under a minute. The watch then restarts by itself.
 
 ## 3. First boot
 
@@ -113,7 +119,24 @@ with the same key, so the bootloader accepts it.
 
 ## If something goes wrong
 
-- **The DFU app reports an error**: the watch either stays in update mode or
+- **"Sending firmware failed"**: the checksum of the data the watch received
+  didn't match, three times in a row. The watch *accepted* the package (that
+  check comes before any data is sent); data got lost on the way. Turn on
+  *Packets receipt notification* (see "You need"), get back into update mode, and
+  send it again.
+- **After a failed transfer the watch shows `LOCKUP`, then `CHECK STORAGE` /
+  `NO NEW FW`, again and again**: the firmware it's starting is crashing
+  before it can draw anything. My best explanation, from reading the
+  bootloader source rather than testing: when Espruino updates itself through
+  the App Loader, it doesn't update the bootloader's record of how big the
+  installed firmware is. A two-bank update stores incoming data straight
+  after where the bootloader *thinks* the firmware ends. If Espruino has grown
+  since, that's on top of the end of the real Espruino, and an interrupted
+  transfer leaves it damaged. Any **complete** transfer fixes it, JMC OS or
+  Espruino, because the bootloader only switches over to a fully received,
+  verified image. Hold the button until the bar appears, release, and send
+  again.
+- **Any other DFU app error**: the watch either stays in update mode or
   restarts the firmware it already had. Try again from step 1. If it keeps
   failing, tell me the exact error text.
 - **The watch restarts over and over** (for example, a crash at startup): hold the
