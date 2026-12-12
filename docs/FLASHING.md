@@ -98,11 +98,12 @@ yet**:
 2. **A photo of the SYSTEM screen**, please. In particular:
    - **BATT**: compare it with what Espruino showed. Volts should read about 3.7–4.2 V.
    - **CHG**: does it change to *Charging* on the charger?
-   - **RESET**: should read *Watchdog* after a long-press reboot. Right after
-     an install it may also say *Watchdog*. The chip keeps reset reasons
-     until something clears them, and the bootloader doesn't, so the restart
-     that got you into update mode can still show. JMC OS clears them at
-     every boot, so later readings are fresh.
+   - **RESET**: depends on your bootloader. Espruino's bootloaders before
+     2v26 clear the reset reason before starting the firmware (Espruino
+     ChangeLog, 2v26: "Bootloader now doesn't reset RESETREAS"). On those,
+     M0 always shows *Power on*. The bootloader's own screen still shows the
+     real reason (`WATCHDOG`, `LOCKUP`...) at each restart. Bootloader 2v19
+     behaves this way, confirmed on a watch.
    - **32K**: should read *Crystal*.
    - **TOUCH**: *Asleep* means the touch chip answered and went to sleep;
      *No reply* means it didn't (harmless for M0).

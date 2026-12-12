@@ -15,14 +15,18 @@ bootloader, and you can always flash Espruino back.
 
 | Milestone | What it does | State |
 |---|---|---|
-| **M0 Heartbeat** | Boots through Espruino's bootloader and feeds its watchdog. Drives the display, button, buzzer, backlight and battery. Hold-to-reboot recovery. | Built and packaged. **Not yet run on a watch.** |
+| **M0 Heartbeat** | Boots through Espruino's bootloader and feeds its watchdog. Drives the display, button, buzzer, backlight and battery. Hold-to-reboot recovery. | **Runs on a watch.** Confirmed: install over Bluetooth, display, button, hold-to-reboot, watchdog, battery voltage, 32 kHz crystal, touch-chip sleep. Still to check: charger detection, battery life. |
 | M1 Clock | Watch face; pairs from iOS Settings; gets the time from the iPhone (Current Time Service); reconnects on its own | Next |
 | M2 Inbox | iPhone notifications through ANCS (no iOS app needed); answer or decline from the watch, by hand or by rules on app and category | Planned |
 
-Not yet tested on hardware: the display's line-address bit order, waking and
-sleeping the touch controller, and whether the three internal-flash storage
-pages survive an update. [FLASHING.md](docs/FLASHING.md#what-id-like-you-to-check)
-lists what to look for.
+Known on hardware:
+
+- **Installing:** the first install needs *Packets receipt notification*
+  turned on in Nordic's DFU app. See [FLASHING.md](docs/FLASHING.md).
+- **RESET line:** on bootloaders before 2v26 it always reads *Power on*,
+  because the bootloader clears the reset reason before handing over.
+- **Not yet tested:** whether the three internal-flash storage pages survive
+  an update. Nothing uses them until M1.
 
 ## Building
 
