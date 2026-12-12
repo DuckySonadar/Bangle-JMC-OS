@@ -1,0 +1,5 @@
+# For tools/mkdfu.py and tools/check_dfu.py
+ecdsa>=0.19
+intelhex>=2.3
+# For tools/preview.py and tools/mkfonts.py
+pillow>=10

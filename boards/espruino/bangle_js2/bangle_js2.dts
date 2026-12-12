@@ -1,0 +1,201 @@
+/*
+ * Bangle.js 2 (SMA Q3 hardware). Pin assignments are taken from Espruino's
+ * boards/BANGLEJS2.py; "Dn" there is GPIO n, i.e. P0.n for n < 32 and
+ * P1.(n-32) above that.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+#include <nordic/nrf52840_qiaa.dtsi>
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/adc/nrf-saadc.h>
+#include "bangle_js2-pinctrl.dtsi"
+
+/ {
+	model = "Espruino Bangle.js 2";
+	compatible = "espruino,bangle-js2";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &code_partition;
+	};
+
+	aliases {
+		sw0 = &button0;
+		backlight = &lcd_backlight;
+		vibe = &vibe_motor;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+
+		/* The one side button, active low with the internal pull-up. */
+		button0: button_0 {
+			gpios = <&gpio0 17 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Side button";
+		};
+	};
+
+	/* Simple on/off loads. */
+	leds {
+		compatible = "gpio-leds";
+
+		lcd_backlight: lcd_backlight {
+			gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>;
+			label = "LCD backlight";
+		};
+
+		vibe_motor: vibe_motor {
+			gpios = <&gpio0 19 GPIO_ACTIVE_HIGH>;
+			label = "Vibration motor";
+		};
+	};
+
+	/*
+	 * Power switches for the GPS and the heart-rate sensor. The fixed-regulator
+	 * driver holds both off at boot (the GPS draws tens of mA if left on).
+	 */
+	gps_power: gps-power {
+		compatible = "regulator-fixed";
+		regulator-name = "gps-power";
+		enable-gpios = <&gpio0 29 GPIO_ACTIVE_HIGH>;
+	};
+
+	hrm_power: hrm-power {
+		compatible = "regulator-fixed";
+		regulator-name = "hrm-power";
+		enable-gpios = <&gpio0 21 GPIO_ACTIVE_HIGH>;
+	};
+
+	/* Battery sense and charger status. */
+	zephyr,user {
+		io-channels = <&adc 1>;
+		charging-gpios = <&gpio0 23 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		touch-reset-gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&reg1 {
+	/* The board has the DC/DC inductor fitted (Espruino enables it too). */
+	regulator-initial-mode = <NRF5X_REG_MODE_DCDC>;
+};
+
+&gpiote {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+	/*
+	 * Detect button edges with the port SENSE mechanism instead of a GPIOTE
+	 * channel, which would keep drawing current while the watch idles.
+	 */
+	sense-edge-mask = <(1 << 17)>;
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&adc {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	/*
+	 * Battery divider on D3 = AIN1. Gain 1/4 against VDD/4 makes full scale
+	 * equal VDD, the same set-up as Espruino, so its calibration (4.2 V reads
+	 * as 0.3144 of full scale) carries over. The short acquisition time
+	 * matches Espruino too; a longer one would shift that calibration.
+	 */
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1_4";
+		zephyr,reference = "ADC_REF_VDD_1_4";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_MICROSECONDS, 3)>;
+		zephyr,input-positive = <NRF_SAADC_AIN1>;
+		zephyr,resolution = <14>;
+	};
+};
+
+&spi2 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&spi2_default>;
+	pinctrl-1 = <&spi2_sleep>;
+	pinctrl-names = "default", "sleep";
+	/* The panel's chip select is active high. */
+	cs-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+
+	lcd: lcd@0 {
+		compatible = "jdi,lpm013m126";
+		reg = <0>;
+		/* Espruino found 8 MHz unreliable; 4 MHz it is. */
+		spi-max-frequency = <4000000>;
+		spi-cs-setup-delay-ns = <10000>;
+		spi-cs-hold-delay-ns = <10000>;
+		width = <176>;
+		height = <176>;
+		extcomin-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+		disp-gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&i2c1 {
+	compatible = "nordic,nrf-twim";
+	status = "okay";
+	pinctrl-0 = <&i2c1_default>;
+	pinctrl-1 = <&i2c1_sleep>;
+	pinctrl-names = "default", "sleep";
+	clock-frequency = <I2C_BITRATE_FAST>;
+
+	/* Only used in M0 to put the controller to sleep. */
+	touch: touch@15 {
+		compatible = "hynitron,cst816s";
+		reg = <0x15>;
+		irq-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
+		rst-gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+		status = "disabled";
+	};
+};
+
+&flash0 {
+	/*
+	 * 0x00000 MBR + S140 v6 SoftDevice (152 kB): kept, the bootloader needs it
+	 * 0x26000 JMC OS                    (828 kB)
+	 * 0xF5000 settings / bonds          (12 kB): the 3 pages Espruino uses for
+	 *                                    its own storage, just under the
+	 *                                    bootloader (unverified whether DFU
+	 *                                    preserves them)
+	 * 0xF8000 Espruino DFU bootloader + its settings (32 kB): never touched
+	 */
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		softdevice_partition: partition@0 {
+			label = "mbr-softdevice";
+			read-only;
+			reg = <0x00000000 0x00026000>;
+		};
+
+		code_partition: partition@26000 {
+			label = "jmc-os";
+			reg = <0x00026000 0x000cf000>;
+		};
+
+		storage_partition: partition@f5000 {
+			label = "storage";
+			reg = <0x000f5000 0x00003000>;
+		};
+
+		boot_partition: partition@f8000 {
+			label = "espruino-bootloader";
+			read-only;
+			reg = <0x000f8000 0x00008000>;
+		};
+	};
+};

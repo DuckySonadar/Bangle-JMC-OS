@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+CONFIG_ARM_MPU=y
+CONFIG_HW_STACK_PROTECTION=y
+CONFIG_GPIO=y
+
+# Link into the devicetree code partition (0x26000), above the MBR + S140
+# SoftDevice that Espruino's DFU bootloader needs and boots through.
+CONFIG_USE_DT_CODE_PARTITION=y
