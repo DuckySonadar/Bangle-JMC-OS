@@ -94,7 +94,8 @@ dashes for the time and a yellow **PAIR ME** tag.
 ## 4. Pair with your iPhone
 
 1. On the iPhone, open **Settings → Bluetooth**. **JMC OS** should be listed
-   under *Other Devices*. Tap it.
+   under *Other Devices*. Tap it. (The first M1 build, `744b467`, wasn't
+   listed there. Later builds advertise the way Espruino does for this.)
 2. The iPhone asks you to confirm a six-digit code. The watch buzzes and shows
    **CONFIRM ON IPHONE** with a code in yellow.
 3. If the two codes match, **press the watch button** and tap **Pair** on the
@@ -106,8 +107,9 @@ iOS may also ask whether JMC OS can show your notifications. Saying yes is
 fine. M1 doesn't use notifications yet; M2 will.
 
 If JMC OS doesn't appear in Bluetooth settings, use *nRF Connect for Mobile*
-instead: scan, tap **Connect** next to *JMC OS*, and the same pairing request
-appears. Please tell me if you have to do this.
+instead: on the **Scanner** tab, tap **Connect** next to *JMC OS*, and the same
+pairing request appears. Once paired, JMC OS is listed under *My Devices* in
+iOS Settings and reconnects from there. Please tell me if you have to do this.
 
 After pairing, the iPhone reconnects by itself whenever the watch is in range.
 You don't need to do anything.

@@ -51,7 +51,7 @@
 ## iPhone integration
 | Want | How | iOS app needed? |
 |---|---|---|
-| Pair / reconnect | Advertise the ANCS solicitation UUID; pair from Settings → Bluetooth; LE Secure Connections; bonds kept in flash | No |
+| Pair / reconnect | Solicit the Current Time Service (16-bit 0x1805; the 128-bit ANCS UUID alone didn't get the watch listed); pair from Settings → Bluetooth; LE Secure Connections; bonds kept in flash | No |
 | Time | Read the iPhone's Current Time Service on connect; subscribe for DST and time-zone changes | No (*) |
 | Receive notifications | ANCS: app, category, title, subtitle, message, date | No |
 | Answer / decline | ANCS Perform Notification Action: the positive/negative action iOS offers for that notification | No |

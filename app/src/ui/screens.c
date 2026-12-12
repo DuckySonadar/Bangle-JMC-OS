@@ -205,22 +205,35 @@ static void page_title(struct gfx *g, const struct ui_state *s, const char *titl
 	gfx_text(g, &font_dep_11, MARGIN, 55, k, JMC_TEXT);
 }
 
-static const char *phone_text(const struct ui_state *s)
+static void phone_text(char *v, const struct ui_state *s)
 {
 	if (s->sec_err && s->link != BLE_LINK_SECURE) {
-		return s->sec_err;
+		put_s(v, s->sec_err);
+		return;
 	}
 	switch (s->link) {
 	case BLE_LINK_SECURE:
-		return "Linked " MIDDOT " secure";
+		put_s(v, "Linked " MIDDOT " secure");
+		return;
 	case BLE_LINK_CONNECTED:
-		return "Connecting";
+		put_s(v, "Connecting");
+		return;
 	case BLE_LINK_ADVERTISING:
-		return s->bonds > 0 ? "Searching" : "Not paired";
-	case BLE_LINK_ERROR:
-		return "Bluetooth error";
+		put_s(v, s->bonds > 0 ? "Searching" : "Not paired");
+		return;
+	case BLE_LINK_ERROR: {
+		/* Zephyr errors are negative errno values; show the number to report. */
+		char *p = put_s(v, "Error ");
+
+		if (s->ble_err < 0) {
+			p = put_s(p, "-");
+		}
+		put_u(p, (uint32_t)(s->ble_err < 0 ? -s->ble_err : s->ble_err));
+		return;
+	}
 	default:
-		return "Bluetooth off";
+		put_s(v, "Bluetooth off");
+		return;
 	}
 }
 
@@ -291,7 +304,8 @@ static void draw_status(struct gfx *g, const struct ui_state *s)
 	char v[32];
 
 	page_title(g, s, "STATUS");
-	row(g, 74, "PHONE", JMC_MINT, phone_text(s));
+	phone_text(v, s);
+	row(g, 74, "PHONE", JMC_MINT, v);
 	time_text(v, s);
 	row(g, 90, "TIME", JMC_YELLOW, v);
 	batt_text(v, s);

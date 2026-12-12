@@ -64,6 +64,7 @@ struct ui_state {
 	enum ble_cts cts;
 	int bonds;
 	const char *sec_err;     /* encryption failure on this connection, or NULL */
+	int ble_err;             /* Bluetooth start or advertising error, 0 if none */
 
 	enum ble_pair pair;
 	uint32_t passkey;

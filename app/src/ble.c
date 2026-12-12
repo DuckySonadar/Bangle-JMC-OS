@@ -2,10 +2,14 @@
  * Bluetooth LE: be findable by the iPhone, pair with a check on the watch,
  * keep the bond in flash, and take the time from the iPhone.
  *
- *  - Advertising solicits Apple's Notification Center Service (ANCS). That is
- *    what lets the watch appear under iOS Settings > Bluetooth, the way
- *    Nordic's ANCS sample is paired ("Select the device in the iOS settings
- *    Bluetooth menu and connect", nrf/samples/bluetooth/peripheral_ancs_client).
+ *  - Advertising solicits the Current Time Service by its 16-bit UUID, 0x1805.
+ *    That is what lists the watch under iOS Settings > Bluetooth. M1 first
+ *    solicited only the 128-bit ANCS UUID, as Nordic's ANCS sample does, and
+ *    iOS did not list it. Espruino made the same switch in 2022 (commit
+ *    74493abb: soliciting 0x1805 "is enough to cause the device to show up in
+ *    a scan on iOS's Bluetooth settings page", checked on iOS 13.7 and 15.1.1).
+ *    The ANCS solicitation stays, in the scan response. The name goes in the
+ *    advertising packet itself, as Espruino's does.
  *    ANCS itself (notifications) is milestone 2.
  *  - Intervals follow Apple's accessory guidance (Technical Q&A QA1931): 20 ms
  *    for the first 30 s, then one of Apple's listed slower intervals, 1022.5 ms.
@@ -39,15 +43,19 @@
 #define CTS_REFRESH_MS (60 * 60 * 1000)
 #define DISCONNECT_WAIT_MS 500
 
+/* 3 + 4 + 4 + (2 + name) bytes: 19 for "JMC OS", within the 31-byte limit. */
 static const struct bt_data ad[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
-	BT_DATA_BYTES(BT_DATA_SOLICIT128, ANCS_UUID_VAL),
+	BT_DATA_BYTES(BT_DATA_SOLICIT16, BT_UUID_16_ENCODE(BT_UUID_CTS_VAL)),
 	BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE, (CONFIG_BT_DEVICE_APPEARANCE & 0xff),
 		      (CONFIG_BT_DEVICE_APPEARANCE >> 8)),
+	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME, sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 };
+BUILD_ASSERT(3 + 4 + 4 + 2 + sizeof(CONFIG_BT_DEVICE_NAME) - 1 <= 31,
+	     "advertising packet too long: shorten CONFIG_BT_DEVICE_NAME");
 
 static const struct bt_data sd[] = {
-	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME, sizeof(CONFIG_BT_DEVICE_NAME) - 1),
+	BT_DATA_BYTES(BT_DATA_SOLICIT128, ANCS_UUID_VAL),
 };
 
 static struct k_sem *ui_wake;

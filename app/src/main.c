@@ -151,6 +151,7 @@ static void fill_ble(struct ui_state *s, const struct ble_status *b)
 	s->cts = b->cts;
 	s->bonds = b->bonds;
 	s->sec_err = b->sec_err;
+	s->ble_err = b->err;
 	s->pair = b->pair;
 	s->passkey = b->passkey;
 	s->pair_msg = b->pair_msg;

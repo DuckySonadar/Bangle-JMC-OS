@@ -16,7 +16,7 @@ bootloader, and you can always flash Espruino back.
 | Milestone | What it does | State |
 |---|---|---|
 | **M0 Heartbeat** | Boots through Espruino's bootloader and feeds its watchdog. Drives the display, button, buzzer, backlight and battery. Hold-to-reboot recovery. | **Runs on a watch.** Confirmed: install over Bluetooth, display, button, hold-to-reboot, watchdog, battery voltage, 32 kHz crystal, touch-chip sleep. Still to check: charger detection, battery life. |
-| **M1 Clock** | Watch face; pairs from iOS Settings with a code check on the watch; gets the time from the iPhone (Current Time Service); reconnects on its own; turns off; records why it restarted; sleeps the parts it doesn't use yet | **Built, not yet run on a watch.** See [what to check](docs/FLASHING.md#what-id-like-you-to-check). |
+| **M1 Clock** | Watch face; pairs from iOS Settings with a code check on the watch; gets the time from the iPhone (Current Time Service); reconnects on its own; turns off; records why it restarted; sleeps the parts it doesn't use yet | **Runs on a watch.** Confirmed: Bluetooth starts and advertises, and the iPhone connects through nRF Connect. The first build wasn't listed in iOS Settings; the current one advertises the way Espruino does, which should fix that (see below). Rest of [the check list](docs/FLASHING.md#what-id-like-you-to-check) to do. |
 | M2 Inbox | iPhone notifications through ANCS (no iOS app needed); answer or decline from the watch, by hand or by rules on app and category | Next |
 
 Known on hardware:
@@ -25,6 +25,12 @@ Known on hardware:
   turned on in Nordic's DFU app. See [FLASHING.md](docs/FLASHING.md).
 - **Pairing:** an iPhone that was paired with the watch under Espruino has to
   forget it first, because JMC OS uses the same Bluetooth address.
+- **Being listed in iOS Settings:** soliciting the 128-bit ANCS UUID, as
+  Nordic's ANCS sample does, was not enough for iOS to list the watch. JMC OS
+  now solicits the Current Time Service's 16-bit UUID (0x1805) instead, the
+  change Espruino made in 2022 (commit `74493abb`: it "is enough to cause the
+  device to show up in a scan on iOS's Bluetooth settings page", checked on
+  iOS 13.7 and 15.1.1). The ANCS solicitation moved to the scan response.
 - **Reset reason:** bootloaders before 2v26 clear the chip's reset reason
   before handing over. So JMC OS records its own restart causes in GPREGRET2,
   which survives soft resets, CPU lockups and waking from off, but not a
