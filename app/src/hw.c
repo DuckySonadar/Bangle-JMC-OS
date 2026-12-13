@@ -32,6 +32,7 @@ static atomic_t long_pending;
 static uint32_t pressed_at;
 static bool was_down;
 static bool boot_hold; /* still held from power-on: its release is not a press */
+static bool down_at_start;
 static const char *touch_status = "Not tried";
 
 static struct k_work_delayable backlight_off_work;
@@ -79,6 +80,11 @@ uint32_t hw_button_held_ms(void)
 		return 0;
 	}
 	return k_uptime_get_32() - since;
+}
+
+bool hw_button_down_at_start(void)
+{
+	return down_at_start;
 }
 
 bool hw_button_holding(void)
@@ -233,6 +239,7 @@ int hw_init(struct k_sem *wake)
 	/* Turning the watch on means holding the button through the bootloader. */
 	was_down = hw_button_down();
 	boot_hold = was_down;
+	down_at_start = was_down;
 	pressed_at = k_uptime_get_32();
 	gpio_init_callback(&button_cb, button_isr, BIT(button.pin));
 	err |= gpio_add_callback_dt(&button, &button_cb);

@@ -65,13 +65,14 @@ How to get to that screen:
   restarts and shows `WATCHDOG`, then the bar.
 - **From JMC OS M1:** press and hold the button. At 1.5 s the screen says
   *RELEASE TO TURN OFF*. **Don't let go then**, or the watch turns off. At
-  5 s the screen says *REBOOTING*, the watch restarts, and after the
-  bootloader's small text the bar appears. Keep holding until you see it.
-  - **On builds `744b467` and `5968344`, start from the STATUS page**
-    (one short press from the face). On the face those builds miss the hold:
-    no countdown appears, and the watch restarts after about 6 s without
-    warning. If you keep holding through that restart, the bar still comes.
-    Later builds fix this.
+  5 s the screen says *REBOOTING*. About a second later the watch restarts
+  and shows `WATCHDOG` and `DFU 2V19`, then the bar. Keep holding until you
+  see it.
+  - **Builds `744b467`, `5968344` and `8d9274d` can't get to the bar this
+    way.** They restart with a software reset, and after one of those the
+    2v19 bootloader starts JMC OS straight away, without its screen or the
+    bar. From those builds, use the "watch is off" route below: hold 1.5 s
+    from the STATUS page and let go to turn the watch off, then turn it on.
 - **From JMC OS M0:** hold for about 10 s. M0 restarts through the watchdog,
   which takes longer.
 - **If the watch is off:** press and hold the button. After about a second the
@@ -127,7 +128,7 @@ You don't need to do anything.
 | Short press | Face → **STATUS** → **SYSTEM** → face. Short buzz, backlight on for 5 s. Pages go back to the face after 30 s. |
 | Short press during pairing | Accepts the pairing request (only press if the codes match). |
 | Hold 1.5 s, then let go | **Turns the watch off.** The screen says *RELEASE TO TURN OFF* while you hold. |
-| Hold 5 s | Restarts. Keep holding into the bar for update mode. |
+| Hold 5 s | Restarts (*REBOOTING*, then the bootloader). Keep holding into the bar for update mode. |
 | When it's off: hold until the bar fills, then let go | Turns it on. Let go *during* the bar and you get update mode instead. It gives up after 30 s and starts JMC OS anyway. |
 
 What the face shows:
@@ -179,12 +180,15 @@ Espruino's source, but **hasn't run on a watch yet**. In rough order:
 ### The RESET line
 
 JMC OS records why it restarts in a register that survives most resets. It
-shows *Button held*, *After power off*, *Firmware update*, *Crash, restarted*
-or *Hang, restarted*. *First start* means the first run of M1.
+shows *After power off*, *Firmware update*, *Crash, restarted* or *Hang,
+restarted*. *First start* means the first run of M1. *Button held* means the
+button was still down when JMC OS started, which is how a hold-to-restart is
+recognised: that restart goes through the watchdog so that the bootloader
+shows its bar, and a watchdog reset clears the register.
 
-*Not reported* means nothing was recorded. That happens after the hardware
-watchdog's last-resort reset (a watchdog reset clears this register), and
-after the battery runs flat. It also happens because Espruino's bootloaders
+*Not reported* means nothing was recorded. That happens after a
+hold-to-restart where you let go before the bootloader started, and after the
+battery runs flat. It also happens because Espruino's bootloaders
 before 2v26 clear the chip's own reset reason before starting the firmware
 (Espruino ChangeLog, 2v26: "Bootloader now doesn't reset RESETREAS"). The
 bootloader's own screen still shows the chip's reason (`WATCHDOG`, `LOCKUP`,

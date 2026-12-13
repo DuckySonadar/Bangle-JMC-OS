@@ -25,6 +25,15 @@ Known on hardware:
   turned on in Nordic's DFU app. See [FLASHING.md](docs/FLASHING.md).
 - **Pairing:** an iPhone that was paired with the watch under Espruino has to
   forget it first, because JMC OS uses the same Bluetooth address.
+- **Restarting into update mode:** after a soft reset (`NVIC_SystemReset`) the
+  2v19 bootloader starts the app at once, without drawing anything or checking
+  the button. Seen in slow-motion video: the screen keeps JMC OS's last image,
+  the backlight goes off, then JMC OS starts. After a watchdog reset or a CPU
+  lockup it shows its screen as usual. Its published source has no path that
+  skips the screen, so the cause is unexplained. Hold-to-restart therefore
+  goes through the watchdog, as Espruino's does. Builds `744b467`, `5968344`
+  and `8d9274d` used a soft reset; to update from those, turn the watch off
+  and on.
 - **Holding the button on the face:** builds `744b467` and `5968344` decided
   whether the button was down from how many milliseconds it had been held. The
   first check after a press usually reads 0 ms, so on the face, which sleeps

@@ -37,6 +37,7 @@
 #define HOLD_POLL_MS 100
 #define OFF_NOTICE_MS 1500
 #define CHECKIN_SLACK_MS 5000
+#define WDT_BITE_WAIT_MS 7000 /* the 5 s watchdog period, plus margin */
 
 enum page {
 	PAGE_FACE,
@@ -72,6 +73,10 @@ static const char *restart_text(void)
 	}
 	if (store_first_run()) {
 		return "First start";
+	}
+	/* Hold-to-reboot goes through the watchdog, which clears the marker. */
+	if (hw_button_down_at_start()) {
+		return "Button held";
 	}
 	/* Bootloaders before 2v26 clear RESETREAS, so this is usually empty. */
 	if (r & POWER_RESETREAS_DOG_Msk) {
@@ -143,6 +148,22 @@ static FUNC_NORETURN void shut_down(struct ui_state *s)
 	lcd_off();
 	k_msleep(20);
 	power_off();
+}
+
+/*
+ * Restart through the hardware watchdog, so the bootloader shows its screen
+ * and, with the button still held, the update-mode bar (see wdog.c). The
+ * watchdog clears GPREGRET2, so the marker set here only counts if the soft
+ * reset below has to be used; restart_text() recognises the hold instead by
+ * the button being down when JMC OS starts again.
+ */
+static FUNC_NORETURN void reboot_by_watchdog(void)
+{
+	jmc_set_restart_marker(JMC_RST_HOLD);
+	if (wdog_let_bite()) {
+		k_msleep(WDT_BITE_WAIT_MS);
+	}
+	power_restart(JMC_RST_HOLD);
 }
 
 static void fill_ble(struct ui_state *s, const struct ble_status *b)
@@ -301,13 +322,15 @@ int main(void)
 		}
 
 		if (hw_button_take_long()) {
+			/* The feeder paused during the hold; give back the full period. */
+			wdog_feed_now();
 			shut_down(&s);
 		}
 		held = hw_button_held_ms();
 		if (held >= HW_HOLD_REBOOT_MS) {
 			s.screen = UI_REBOOT;
 			show(&s);
-			power_restart(JMC_RST_HOLD);
+			reboot_by_watchdog();
 		}
 
 		s.charging = hw_charging();

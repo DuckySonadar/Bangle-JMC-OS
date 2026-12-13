@@ -25,6 +25,7 @@ bool hw_button_take_press(void);
 bool hw_button_take_long(void);
 uint32_t hw_button_held_ms(void);
 bool hw_button_holding(void);
+bool hw_button_down_at_start(void); /* was it held when JMC OS started? */
 
 void hw_backlight_for(uint32_t ms);
 void hw_buzz(uint32_t ms);

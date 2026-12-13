@@ -5,8 +5,11 @@
  * so the chip's own record is usually gone by the time we look. GPREGRET2 is
  * a retained register: it survives a soft reset, a CPU lockup and waking from
  * System OFF, but a watchdog reset, a pin reset or power loss clears it
- * (Nordic DevZone 54465). So JMC OS restarts itself with a soft reset whenever
- * it can, and the hardware watchdog is only the backstop for a wedged system.
+ * (Nordic DevZone 54465). So JMC OS restarts itself with a soft reset after a
+ * hang or a fault. Hold-to-reboot is the exception: it restarts through the
+ * hardware watchdog, because after a soft reset the 2v19 bootloader skips its
+ * screen and the update-mode check (see wdog.c), so that restart is recognised
+ * by the button still being down when JMC OS starts.
  *
  * The values stay clear of the ones Nordic's bootloader gives meaning to
  * (0xA8-0xAF in GPREGRET2, 0xB0-0xB7 in GPREGRET) and of Espruino's DC/DC

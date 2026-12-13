@@ -43,10 +43,13 @@
   to the app (Espruino `targets/nrf5x_dfu/dfu_main.c`), and it can't be
   stopped. JMC OS feeds it from its first instructions, and keeps feeding it
   while the main loop meets the check-in deadline it sets itself each pass.
-- **Restarts:** JMC OS restarts with a soft reset and writes the reason to
-  GPREGRET2 first (`app/src/restart.h`). A watchdog reset would clear that
-  register, so the watchdog is only the last resort for a wedged system.
-  Holding the button 5 s restarts at once.
+- **Restarts:** after a hang or a fault JMC OS restarts with a soft reset and
+  writes the reason to GPREGRET2 first (`app/src/restart.h`); a watchdog reset
+  would clear that register. On hardware, the 2v19 bootloader starts the app
+  straight after a soft reset, without its screen or the update-mode check.
+  So holding the button 5 s restarts through the watchdog instead (the feeder
+  stops feeding once the hold passes 1.5 s), as Espruino's own hold-to-reboot
+  does, and the bootloader shows its bar.
 
 ## iPhone integration
 | Want | How | iOS app needed? |
