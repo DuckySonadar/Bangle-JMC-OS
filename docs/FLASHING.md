@@ -65,7 +65,13 @@ How to get to that screen:
   restarts and shows `WATCHDOG`, then the bar.
 - **From JMC OS M1:** press and hold the button. At 1.5 s the screen says
   *RELEASE TO TURN OFF*. **Don't let go then**, or the watch turns off. At
-  5 s the watch restarts straight away and the bar appears.
+  5 s the screen says *REBOOTING*, the watch restarts, and after the
+  bootloader's small text the bar appears. Keep holding until you see it.
+  - **On builds `744b467` and `5968344`, start from the STATUS page**
+    (one short press from the face). On the face those builds miss the hold:
+    no countdown appears, and the watch restarts after about 6 s without
+    warning. If you keep holding through that restart, the bar still comes.
+    Later builds fix this.
 - **From JMC OS M0:** hold for about 10 s. M0 restarts through the watchdog,
   which takes longer.
 - **If the watch is off:** press and hold the button. After about a second the

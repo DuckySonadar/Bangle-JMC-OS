@@ -81,6 +81,15 @@ uint32_t hw_button_held_ms(void)
 	return k_uptime_get_32() - since;
 }
 
+bool hw_button_holding(void)
+{
+	unsigned int key = irq_lock();
+	bool counting = was_down && !boot_hold;
+
+	irq_unlock(key);
+	return counting && hw_button_down();
+}
+
 bool hw_button_take_long(void)
 {
 	return atomic_cas(&long_pending, 1, 0);

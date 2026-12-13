@@ -25,6 +25,11 @@ Known on hardware:
   turned on in Nordic's DFU app. See [FLASHING.md](docs/FLASHING.md).
 - **Pairing:** an iPhone that was paired with the watch under Espruino has to
   forget it first, because JMC OS uses the same Bluetooth address.
+- **Holding the button on the face:** builds `744b467` and `5968344` decided
+  whether the button was down from how many milliseconds it had been held. The
+  first check after a press usually reads 0 ms, so on the face, which sleeps
+  until the next minute, the hold went unseen until the 6 s backstop restarted
+  the watch. Fixed: the main loop now asks the button itself.
 - **Being listed in iOS Settings:** soliciting the 128-bit ANCS UUID, as
   Nordic's ANCS sample does, was not enough for iOS to list the watch. JMC OS
   now solicits the Current Time Service's 16-bit UUID (0x1805) instead, the

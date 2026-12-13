@@ -211,6 +211,12 @@ const char *power_accel_status(void)
 FUNC_NORETURN void power_restart(enum jmc_restart why)
 {
 	jmc_set_restart_marker(why);
+	/*
+	 * The watchdog keeps running through a soft reset, and the bootloader
+	 * does not feed it while its update-mode bar fills (about 0.5 s + 2.6 s
+	 * after it starts). Feed it now so that all happens within one 5 s period.
+	 */
+	jmc_wdt_feed_hw();
 	sys_reboot(SYS_REBOOT_COLD);
 }
 

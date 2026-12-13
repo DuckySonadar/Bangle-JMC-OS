@@ -336,7 +336,15 @@ int main(void)
 		}
 		show(&s);
 
-		wait = next_wait(&s, page, k_uptime_get_32(), page_since, pair_since, held > 0);
+		/*
+		 * Poll every 100 ms while the button is down. Ask the button, not
+		 * held > 0: the pass the press itself wakes usually runs in the same
+		 * millisecond, so held is 0 then. Build 744b467 used held > 0, and on
+		 * the face (which sleeps to the next minute) the hold went unseen
+		 * until the watchdog feeder's 6 s backstop restarted the watch.
+		 */
+		wait = next_wait(&s, page, k_uptime_get_32(), page_since, pair_since,
+				 hw_button_holding());
 		wdog_checkin(wait + CHECKIN_SLACK_MS);
 		k_sem_take(&ui_wake, K_MSEC(wait));
 	}
