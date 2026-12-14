@@ -194,6 +194,109 @@ before 2v26 clear the chip's own reset reason before starting the firmware
 bootloader's own screen still shows the chip's reason (`WATCHDOG`, `LOCKUP`,
 `SW RESET`...) at each restart.
 
+## Installing over the debug pins (SWD)
+
+Use this only when update mode can't be reached. It needs a debug probe, and it
+writes JMC OS alone. Espruino's bootloader, the Bluetooth stack it uses, and your
+pairing stay as they are, so Bluetooth updates keep working afterwards.
+
+**The watch doesn't need opening.** The four contacts on the back are GND,
+SWDIO, SWDCLK and VCC, and the charge cable carries all four out to its USB
+plug ([Espruino: Bangle.js 2 technical
+information](https://www.espruino.com/Bangle.js2+Technical#swd)). Plug the
+cable into a USB-A socket and wire the socket to the probe:
+
+| USB-A pin | USB name | Wire to |
+|-----------|----------|---------|
+| 1 | VBUS (5 V) | nothing |
+| 2 | D− | SWDIO |
+| 3 | D+ | SWDCLK |
+| 4 | GND | GND |
+
+Espruino says that any tape or adhesive on the SWDIO and SWDCLK contacts must
+be removed completely. Probes that work:
+
+- A Nordic nRF52 DK or nRF52840 DK. Tie its `GND DETECT` pin to GND and `VTG` to
+  `VDD`, so it programs the watch and not its own chip.
+- A SEGGER J-Link.
+- A CMSIS-DAP probe, such as a DAPLink dongle or a Raspberry Pi Pico running
+  Raspberry Pi's `debugprobe` firmware.
+
+### Three things that can go wrong
+
+- **Erasing the whole chip.** The chip holds five things:
+  - Nordic's MBR and SoftDevice, at `0x00000`–`0x25FFF`.
+  - JMC OS, from `0x26000`. Build 1d6a201 ends at `0x58AC7`.
+  - Your pairing, at `0xF5000`–`0xF7FFF`.
+  - Espruino's bootloader, from `0xF8000`.
+  - The bootloader's address, kept in UICR.
+
+  Any full erase removes the bootloader, and Bluetooth updates with it. That
+  includes "erase all", "recover", `nrf52_recover`, nRF Connect Programmer's
+  *Erase & write*, and `nrfutil device program` without options (its default
+  `chip_erase_mode` is `ERASE_ALL`). Use only the commands below.
+- **A locked debug port.** Revision 3 of the nRF52840 locks the debug port at
+  every power-on, pin, watchdog or wake-from-off reset. Only running firmware
+  can reopen it, and only if UICR.APPROTECT holds `0x5A` (Nordic's
+  [erratum 249](https://docs.nordicsemi.com/bundle/errata_nRF52840_Rev3/page/ERR/nRF52840/Rev3/latest/config_840_249.html)).
+  Espruino's bootloader never reopens it: there's no APPROTECT code in its
+  2v19 or 2v29 source. JMC OS does what Nordic's startup code does: it copies
+  UICR.APPROTECT, so it reopens the port only if that holds `0x5A`. So connect
+  while JMC OS is running. If the probe reports the chip as protected or "AP
+  lock engaged", **stop**. The only way in is a full erase, and that is a
+  different install.
+- **The watchdog.** It's always running by the time JMC OS starts, and a
+  debugger restart doesn't stop it. The bootloader sets it to pause while the
+  CPU is halted. But OpenOCD normally writes flash by running a small loader on
+  the watch's CPU, and the watchdog counts while that runs. Five seconds of it
+  would restart the watch halfway through the write. Setting `WORKAREASIZE 0`
+  makes OpenOCD write each word from the probe with the CPU halted instead.
+  That's slow, a few minutes, but the watchdog stays paused. If a write is cut
+  short anyway, the bootloader is untouched: hold the button for update mode
+  and send the `.zip` over Bluetooth.
+
+### Steps with OpenOCD 0.12
+
+These use a CMSIS-DAP probe. For a J-Link or DK, replace
+`-f interface/cmsis-dap.cfg` with `-f interface/jlink.cfg -c "transport select swd"`.
+The file is `jmc-os-m1-1d6a201.hex`, which is the build's `app/zephyr/zephyr.hex`
+renamed. It's the same image as the `.zip`, byte for byte, plus its address.
+
+1. **Check, changing nothing.** With JMC OS running on the watch:
+
+   ```
+   openocd -c "set WORKAREASIZE 0" -f interface/cmsis-dap.cfg -f target/nrf52.cfg \
+     -c "adapter speed 1000" \
+     -c "init; mdw 0x10000100 2; mdw 0x10001014; mdw 0x10001208; exit"
+   ```
+
+   You should see:
+   - `0x10000100: 00052840 4141xx30`. This is the part number and variant.
+     If the variant's third byte is `46` (the letter F), the chip is revision 3.
+   - `0x10001014`: where the bootloader starts. I expect `000f8000`; tell me
+     if it's different.
+   - `0x10001208`: UICR.APPROTECT. Any value is fine if it was read at all.
+
+   If it says "AP lock engaged" instead, stop there. Don't run what it suggests.
+2. **Write JMC OS:**
+
+   ```
+   openocd -c "set WORKAREASIZE 0" -f interface/cmsis-dap.cfg -f target/nrf52.cfg \
+     -c "adapter speed 1000" \
+     -c "program jmc-os-m1-1d6a201.hex verify reset exit"
+   ```
+
+   This erases only `0x26000`–`0x58FFF`, the pages the image covers. Then it
+   writes, verifies and restarts. Wait for `** Verified OK **`.
+3. The watch shows the splash with the new build. The RESET line says
+   **Firmware update**, and the phone should still be paired.
+
+With a DK or J-Link you can use `nrfjprog -f NRF52 --program
+jmc-os-m1-1d6a201.hex --sectorerase --verify --reset` instead. That runs
+SEGGER's loader on the watch's CPU, so the watchdog point above applies. A
+J-Link is quick, so it will probably finish inside five seconds, but I haven't
+tested that.
+
 ## Going back to Espruino
 
 Download the Bangle.js 2 firmware from Espruino's site: the `.zip` whose name
