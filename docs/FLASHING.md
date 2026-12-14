@@ -213,14 +213,30 @@ cable into a USB-A socket and wire the socket to the probe:
 | 3 | D+ | SWDCLK |
 | 4 | GND | GND |
 
+On the watch itself, the two outer contacts are the charging pair and the two
+inner ones are SWD. With the back facing you and the button on the left, they
+run GND, SWDCLK, SWDIO, 5V
+([Espruino's photo](https://github.com/espruino/EspruinoDocs/blob/master/info/Bangle.js2%20Technical/SWD.jpg)).
 Espruino says that any tape or adhesive on the SWDIO and SWDCLK contacts must
-be removed completely. Probes that work:
+be removed completely.
 
+The probe must use 3.3 V logic: never a 5 V board such as an Arduino Uno. Only
+GND, SWDIO and SWDCLK are connected. The watch runs from its own battery, so
+charge it first. Probes that work:
+
+- A Raspberry Pi Pico or Pico 2 running Raspberry Pi's
+  [`debugprobe`](https://github.com/raspberrypi/debugprobe) firmware, which
+  makes it a CMSIS-DAP probe. Hold BOOTSEL while plugging it in, then copy
+  `debugprobe_on_pico.uf2` (or `debugprobe_on_pico2.uf2`) to the drive that
+  appears. Wire it like this:
+  - Pico pin 3 (GND) to GND.
+  - Pin 4 (GP2) to SWDCLK.
+  - Pin 5 (GP3) to SWDIO.
+- Raspberry Pi's Debug Probe, which runs the same firmware.
+- Other CMSIS-DAP dongles. Espruino has used a DAPLink one.
 - A Nordic nRF52 DK or nRF52840 DK. Tie its `GND DETECT` pin to GND and `VTG` to
   `VDD`, so it programs the watch and not its own chip.
 - A SEGGER J-Link.
-- A CMSIS-DAP probe, such as a DAPLink dongle or a Raspberry Pi Pico running
-  Raspberry Pi's `debugprobe` firmware.
 
 ### Three things that can go wrong
 
