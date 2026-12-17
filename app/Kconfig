@@ -1,0 +1,9 @@
+# JMC OS options. Set them in app/prj.conf or with -DCONFIG_...=y on the
+# west build command line.
+
+config JMC_CLOCK_24H
+	bool "24-hour clock on the watch face"
+	help
+	  Show hours 00-23. Off by default: hours 1-12 with AM/PM after the date.
+
+source "Kconfig.zephyr"

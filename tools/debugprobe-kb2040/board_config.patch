@@ -1,0 +1,13 @@
+diff --git a/include/board_config.h b/include/board_config.h
+index d34e854..53b13fd 100644
+--- a/include/board_config.h
++++ b/include/board_config.h
+@@ -29,6 +29,8 @@
+ #include "pico/stdlib.h"
+ #if defined(RASPBERRYPI_DEBUG_PROBE)
+ #include "board_debug_probe_config.h"
++#elif defined(ADAFRUIT_KB2040)
++#include "board_kb2040_config.h"
+ #elif defined(RASPBERRYPI_PICO) || defined(RASPBERRYPI_PICO2)
+ #include "board_pico_config.h"
+ #else

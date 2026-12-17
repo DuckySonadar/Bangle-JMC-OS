@@ -1,0 +1,5 @@
+# Lets west/CMake find the Bangle.js 2 board in this repo.
+name: jmc-os
+build:
+  settings:
+    board_root: .

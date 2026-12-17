@@ -1,0 +1,31 @@
+# JMC OS west manifest.
+# Pulls only the parts of the nRF Connect SDK this firmware uses, so a fresh
+# workspace stays small. Bump `revision` to move to a newer NCS release.
+manifest:
+  version: "1.2"
+
+  remotes:
+    - name: ncs
+      url-base: https://github.com/nrfconnect
+
+  projects:
+    - name: nrf
+      remote: ncs
+      repo-path: sdk-nrf
+      revision: v3.4.3
+      import:
+        name-allowlist:
+          - nrf
+          - zephyr
+          - nrfxlib            # SoftDevice Controller + MPSL (BLE, from M1)
+          - hal_nordic
+          - cmsis
+          - cmsis_6
+          - segger
+          - picolibc
+          - mbedtls            # BLE pairing crypto (from M1)
+          - oberon-psa-crypto
+          - tf-psa-crypto
+
+  self:
+    path: jmc-os

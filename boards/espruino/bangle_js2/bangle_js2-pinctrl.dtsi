@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+&pinctrl {
+	/* Memory LCD: write-only SPI, SCK D26, MOSI D27. */
+	spi2_default: spi2_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 0, 26)>,
+				<NRF_PSEL(SPIM_MOSI, 0, 27)>;
+		};
+	};
+
+	spi2_sleep: spi2_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 0, 26)>,
+				<NRF_PSEL(SPIM_MOSI, 0, 27)>;
+			low-power-enable;
+		};
+	};
+
+	/* CST816S touch controller bus: SDA D33 (P1.01), SCL D34 (P1.02). */
+	i2c1_default: i2c1_default {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 1, 1)>,
+				<NRF_PSEL(TWIM_SCL, 1, 2)>;
+		};
+	};
+
+	i2c1_sleep: i2c1_sleep {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 1, 1)>,
+				<NRF_PSEL(TWIM_SCL, 1, 2)>;
+			low-power-enable;
+		};
+	};
+};

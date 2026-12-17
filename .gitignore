@@ -1,0 +1,6 @@
+# build output
+/build/
+*.zip
+__pycache__/
+*.pyc
+/dist/
