@@ -232,6 +232,19 @@ charge it first. Probes that work:
   - Pico pin 3 (GND) to GND.
   - Pin 4 (GP2) to SWDCLK.
   - Pin 5 (GP3) to SWDIO.
+- An Adafruit KB2040, running the KB2040 build of the same firmware,
+  `debugprobe_on_adafruit_kb2040.uf2`. Build it with
+  [`tools/debugprobe-kb2040`](../tools/debugprobe-kb2040/). Raspberry Pi doesn't
+  publish one, and the Pico file uses the Pico's crystal start-up time. The
+  KB2040's own board file in the Pico SDK asks for 64 times longer.
+  - **Install it.** Hold BOOT, the square button, then press RST, or plug the
+    board in while holding BOOT. Copy the file to the RPI-RP2 drive that
+    appears.
+  - **Wire it** by the printed labels:
+    - Any pin labelled GND to GND.
+    - D2 to SWDCLK.
+    - D3 to SWDIO.
+    - Nothing to RAW, which is USB 5 V, or to 3V.
 - Raspberry Pi's Debug Probe, which runs the same firmware.
 - Other CMSIS-DAP dongles. Espruino has used a DAPLink one.
 - A Nordic nRF52 DK or nRF52840 DK. Tie its `GND DETECT` pin to GND and `VTG` to
