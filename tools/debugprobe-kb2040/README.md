@@ -24,12 +24,15 @@ probably run, but building for the KB2040 adds two things:
 The watch's charge cable carries SWD on its USB-A plug. Plug it into a USB-A
 breakout and wire:
 
-| KB2040 | Breakout | Watch contact |
-|---|---|---|
-| GND (any) | GND | GND |
-| D2 | D+ | SWDCLK |
-| D3 | D− | SWDIO |
-| nothing | VBUS | 5V |
+| KB2040 | Breakout | Usual wire colour | Watch contact |
+|---|---|---|---|
+| GND (any) | GND | black | GND |
+| D2 | D+ | green | SWDCLK |
+| D3 | D− | white | SWDIO |
+| nothing | VBUS | red | 5V |
+
+The colours are the usual ones for USB 2.0 cables, but not every maker follows
+them. Go by the breakout's printed labels.
 
 The KB2040 also offers a USB serial bridge, which the watch doesn't use. Its TX is
 on D4 and its RX on D5.

@@ -206,12 +206,17 @@ plug ([Espruino: Bangle.js 2 technical
 information](https://www.espruino.com/Bangle.js2+Technical#swd)). Plug the
 cable into a USB-A socket and wire the socket to the probe:
 
-| USB-A pin | USB name | Wire to |
-|-----------|----------|---------|
-| 1 | VBUS (5 V) | nothing |
-| 2 | D− | SWDIO |
-| 3 | D+ | SWDCLK |
-| 4 | GND | GND |
+| USB-A pin | USB name | Usual wire colour | Wire to |
+|-----------|----------|-------------------|---------|
+| 1 | VBUS (5 V) | red | nothing |
+| 2 | D− | white | SWDIO |
+| 3 | D+ | green | SWDCLK |
+| 4 | GND | black | GND |
+
+The colours are the usual USB 2.0 ones for the wires inside a cable. They
+aren't guaranteed, so go by the labels printed on a breakout board. If colours
+are all you have, check each wire against the plug's pins with a multimeter's
+continuity setting.
 
 On the watch itself, the two outer contacts are the charging pair and the two
 inner ones are SWD. With the back facing you and the button on the left, they
