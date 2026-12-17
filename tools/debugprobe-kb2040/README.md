@@ -68,3 +68,10 @@ comes as the `gcc-arm-embedded` Homebrew cask, but I haven't tried the build the
    holding BOOT.
 2. Copy the `.uf2` to the RPI-RP2 drive that appears. The board restarts as
    "Debugprobe on KB2040 (CMSIS-DAP)".
+
+## Licence
+
+`board_kb2040_config.h` is based on debugprobe's own Pico set-up, and
+`board_config.patch` changes one of debugprobe's files. Both stay under
+debugprobe's MIT licence, whose text is in [LICENSE.debugprobe](LICENSE.debugprobe).
+The rest of this folder is part of JMC OS (Apache 2.0).

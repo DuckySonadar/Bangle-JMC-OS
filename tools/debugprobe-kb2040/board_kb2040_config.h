@@ -1,4 +1,10 @@
 /*
+ * SPDX-License-Identifier: MIT
+ *
+ * Based on include/board_pico_config.h from Raspberry Pi's debugprobe,
+ * Copyright (c) 2023 Raspberry Pi (Trading) Ltd. MIT License: see
+ * LICENSE.debugprobe in this folder.
+ *
  * debugprobe pin set-up for an Adafruit KB2040, for programming a Bangle.js 2
  * over SWD. Copied into debugprobe's include/ by build.sh.
  *
