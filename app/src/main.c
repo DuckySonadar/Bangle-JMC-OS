@@ -1,19 +1,29 @@
 /*
- * JMC OS, milestone 1: a watch that pairs with an iPhone and takes its time.
+ * JMC OS, milestone 2: a watch that pairs with an iPhone, takes its time and
+ * shows its notifications.
  *
- * The main loop sleeps until something happens (button, charger, Bluetooth)
- * or the face needs its next minute, draws the current screen, and sends the
- * panel only the lines that changed.
+ * The main loop sleeps until something happens (button, charger, Bluetooth,
+ * a notification) or the screen needs its next update, draws the current
+ * screen, and sends the panel only the lines that changed.
  *
- * Button: a short press cycles face -> status -> system -> face, or answers a
- * pairing request. Hold 1.5 s and release to turn off; hold 5 s to reboot
- * (and keep holding into the bootloader for update mode).
+ * Button (touch stays asleep):
+ *   pages      a short press cycles face -> inbox -> status -> system -> face
+ *   inbox      press twice to read, from the newest
+ *   card       press: next (older) one, or close after the last;
+ *              press twice: the iPhone's negative action (clear), if offered
+ *   call       press: answer; press twice: decline
+ *   pairing    a press confirms
+ * Hold 1.5 s and release to turn off; hold 5 s to reboot (and keep holding
+ * into the bootloader for update mode).
  */
+#include <string.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
 #include <nrfx.h>
 
+#include "ancs.h"
 #include "ble.h"
 #include "clock.h"
 #include "early_init.h"
@@ -38,9 +48,16 @@
 #define OFF_NOTICE_MS 1500
 #define CHECKIN_SLACK_MS 5000
 #define WDT_BITE_WAIT_MS 7000 /* the 5 s watchdog period, plus margin */
+#define DOUBLE_PRESS_MS 400  /* a second press this soon after the first is a double */
+#define CARD_TIMEOUT_MS 30000
+#define CALL_TIMEOUT_MS 60000 /* stop ringing if the iPhone never ends the call */
+#define RING_PERIOD_MS 1500
+#define RING_BUZZ_MS 400
+#define ALERT_BUZZ_MS 150
 
 enum page {
 	PAGE_FACE,
+	PAGE_INBOX,
 	PAGE_STATUS,
 	PAGE_SYSTEM,
 	PAGE_COUNT,
@@ -178,9 +195,200 @@ static void fill_ble(struct ui_state *s, const struct ble_status *b)
 	s->pair_msg = b->pair_msg;
 }
 
+/* What fills the screen when no pairing or hold is in the way. */
+enum mode {
+	MODE_PAGE,
+	MODE_CARD, /* one notification */
+	MODE_CALL, /* an incoming call */
+};
+
+struct ctl {
+	enum page page;
+	uint32_t page_since;
+	enum mode mode;
+	uint32_t uid;        /* MODE_CARD, MODE_CALL: the note shown */
+	uint32_t mode_since; /* last press or pop-up, for the card timeout */
+	uint32_t call_start;
+	uint32_t last_ring;
+	uint32_t alert_seq;
+	bool press_pending;  /* a first press, waiting to see if a second follows */
+	uint32_t press_at;
+};
+
+static void close_note(struct ctl *c, uint32_t now)
+{
+	c->mode = MODE_PAGE;
+	c->page_since = now;
+}
+
+/* Show the note after this one (older), or close when there is none. */
+static void card_next(struct ctl *c, uint32_t now)
+{
+	struct note n;
+	int i = ancs_find(c->uid);
+
+	if (i >= 0 && ancs_get_note(i + 1, &n)) {
+		c->uid = n.uid;
+		c->mode_since = now;
+	} else {
+		close_note(c, now);
+	}
+}
+
+/* Pages, the inbox, cards and calls tell one press from two. */
+static bool wants_double(const struct ctl *c)
+{
+	return c->mode != MODE_PAGE || c->page == PAGE_INBOX;
+}
+
+static void single_press(struct ctl *c, uint32_t now)
+{
+	switch (c->mode) {
+	case MODE_CALL:
+		(void)ancs_act(c->uid, true);
+		hw_buzz(40);
+		close_note(c, now);
+		break;
+	case MODE_CARD:
+		hw_buzz(40);
+		card_next(c, now);
+		break;
+	default:
+		c->page = (enum page)((c->page + 1) % PAGE_COUNT);
+		c->page_since = now;
+		hw_buzz(40);
+		break;
+	}
+}
+
+static void double_press(struct ctl *c, uint32_t now)
+{
+	struct note n;
+	int i;
+
+	switch (c->mode) {
+	case MODE_CALL:
+		(void)ancs_act(c->uid, false);
+		hw_buzz(80);
+		close_note(c, now);
+		break;
+	case MODE_CARD:
+		i = ancs_find(c->uid);
+		if (i >= 0 && ancs_get_note(i, &n) && n.rule == RULE_ASK && n.has_neg) {
+			/* The iPhone removes it, and the inbox with it. */
+			(void)ancs_act(n.uid, false);
+			hw_buzz(80);
+		}
+		card_next(c, now);
+		break;
+	default:
+		if (c->page == PAGE_INBOX && ancs_get_note(0, &n)) {
+			c->mode = MODE_CARD;
+			c->uid = n.uid;
+			c->mode_since = now;
+			hw_buzz(40);
+		}
+		break;
+	}
+}
+
+/* A new notification to pop up: a card, or the call screen for a call. */
+static void take_alert(struct ctl *c, const struct ancs_view *v, uint32_t now)
+{
+	struct note n;
+	int i;
+
+	if (v->alert_seq == c->alert_seq) {
+		return;
+	}
+	c->alert_seq = v->alert_seq;
+	i = ancs_find(v->alert_uid);
+	if (i < 0 || !ancs_get_note(i, &n) || c->mode == MODE_CALL) {
+		return; /* gone already, or a call is up: it waits in the inbox */
+	}
+	c->uid = n.uid;
+	c->mode_since = now;
+	c->press_pending = false;
+	if (n.cat == NOTE_CAT_INCOMING_CALL) {
+		c->mode = MODE_CALL;
+		c->call_start = now;
+		c->last_ring = now - RING_PERIOD_MS;
+	} else {
+		c->mode = MODE_CARD;
+		hw_buzz(ALERT_BUZZ_MS);
+	}
+	hw_backlight_for(BACKLIGHT_MS * 2);
+}
+
+/* Close a card or call whose note is gone or that has been up too long; ring. */
+static void tend_note(struct ctl *c, uint32_t now)
+{
+	if (c->mode == MODE_PAGE) {
+		return;
+	}
+	if (ancs_find(c->uid) < 0) {
+		close_note(c, now); /* removed: answered, declined, cleared on the iPhone */
+		return;
+	}
+	if (c->mode == MODE_CARD && now - c->mode_since >= CARD_TIMEOUT_MS) {
+		close_note(c, now);
+	} else if (c->mode == MODE_CALL) {
+		if (now - c->call_start >= CALL_TIMEOUT_MS) {
+			close_note(c, now);
+		} else if (now - c->last_ring >= RING_PERIOD_MS) {
+			hw_buzz(RING_BUZZ_MS);
+			hw_backlight_for(RING_PERIOD_MS + 500);
+			c->last_ring = now;
+		}
+	}
+}
+
+/* Notification fields of the UI state. Marks a card read once it is shown. */
+static void fill_notes(struct ui_state *s, const struct ctl *c, uint32_t now)
+{
+	struct ancs_view v;
+	int64_t ms;
+	bool have_time = clock_now_ms(&ms);
+	int i;
+
+	if (c->mode != MODE_PAGE && s->screen != UI_HOLD && s->screen != UI_PAIR) {
+		ancs_mark_read(c->uid);
+	}
+	ancs_get_view(&v);
+	s->ancs = v.state;
+	s->unread = v.unread;
+	s->inbox_count = v.count;
+	s->last_min_of_day = -1;
+	if (v.last_ms && have_time) {
+		s->last_min_of_day = (int)(((ms - (int64_t)(now - v.last_ms)) / 60000) % 1440);
+	}
+	s->nrows = 0;
+	if (c->mode == MODE_PAGE && c->page == PAGE_INBOX) {
+		while (s->nrows < UI_INBOX_ROWS && ancs_get_note(s->nrows, &s->rows[s->nrows])) {
+			s->nrows++;
+		}
+	}
+	if (c->mode == MODE_PAGE) {
+		return;
+	}
+	i = ancs_find(c->uid);
+	if (i < 0 || !ancs_get_note(i, &s->card)) {
+		memset(&s->card, 0, sizeof(s->card));
+		return;
+	}
+	if (s->card.when_s >= 0 && have_time) {
+		s->card_age_s = MAX(ms / 1000 - s->card.when_s, 0);
+	} else {
+		s->card_age_s = (now - s->card.got_ms) / 1000;
+	}
+	s->card_pos = i + 1;
+	s->card_total = v.count;
+	s->ring_s = (now - c->call_start) / 1000;
+}
+
 /* Milliseconds to wait before the next pass. */
-static uint32_t next_wait(const struct ui_state *s, enum page page, uint32_t now,
-			  uint32_t page_since, uint32_t pair_since, bool holding)
+static uint32_t next_wait(const struct ui_state *s, const struct ctl *c, uint32_t now,
+			  uint32_t pair_since, bool holding)
 {
 	uint32_t wait;
 	int64_t ms;
@@ -202,7 +410,19 @@ static uint32_t next_wait(const struct ui_state *s, enum page page, uint32_t now
 		}
 		return gone >= limit ? 10 : MIN(limit - gone, 1000);
 	}
-	if (page == PAGE_STATUS) {
+	if (c->press_pending) {
+		uint32_t gone = now - c->press_at;
+
+		return gone > DOUBLE_PRESS_MS ? 10 : DOUBLE_PRESS_MS - gone + 10;
+	}
+	if (c->mode == MODE_CALL) {
+		/* The ring and the call's seconds counter. */
+		uint32_t ring = now - c->last_ring;
+
+		wait = 1000 - ((now - c->call_start) % 1000);
+		return MIN(wait, ring >= RING_PERIOD_MS ? 10 : RING_PERIOD_MS - ring);
+	}
+	if (c->mode == MODE_PAGE && c->page == PAGE_STATUS) {
 		/* The uptime row counts seconds. */
 		wait = 1000 - (now % 1000);
 	} else if (clock_now_ms(&ms)) {
@@ -211,8 +431,12 @@ static uint32_t next_wait(const struct ui_state *s, enum page page, uint32_t now
 	} else {
 		wait = 60000;
 	}
-	if (page != PAGE_FACE) {
-		uint32_t gone = now - page_since;
+	if (c->mode == MODE_CARD) {
+		uint32_t gone = now - c->mode_since;
+
+		wait = MIN(wait, gone >= CARD_TIMEOUT_MS ? 10 : CARD_TIMEOUT_MS - gone);
+	} else if (c->page != PAGE_FACE) {
+		uint32_t gone = now - c->page_since;
 
 		wait = MIN(wait, gone >= PAGE_TIMEOUT_MS ? 10 : PAGE_TIMEOUT_MS - gone);
 	}
@@ -224,7 +448,7 @@ int main(void)
 	struct ui_state s = {
 		.screen = UI_SPLASH,
 		.build = JMC_BUILD,
-		.milestone = "M1",
+		.milestone = "M2",
 		.clock_24h = IS_ENABLED(CONFIG_JMC_CLOCK_24H),
 		.batt_pct = -1,
 		.batt_mv = -1,
@@ -233,8 +457,8 @@ int main(void)
 		.store = store_text,
 	};
 	struct ble_status b;
-	enum page page = PAGE_FACE;
-	uint32_t t0, last_batt, page_since = 0, pair_since = 0, pair_seq = 0;
+	struct ctl c = {.page = PAGE_FACE};
+	uint32_t t0, last_batt, pair_since = 0, pair_seq = 0;
 	bool was_charging;
 	int err;
 
@@ -293,20 +517,40 @@ int main(void)
 			}
 		}
 
+		{
+			struct ancs_view v;
+
+			ancs_get_view(&v);
+			take_alert(&c, &v, now);
+		}
+
 		while (hw_button_take_press()) {
 			hw_backlight_for(BACKLIGHT_MS);
-			if (b.pair == BLE_PAIR_CONFIRM || b.pair == BLE_PAIR_ASK) {
-				ble_pair_confirm();
-				hw_buzz(40);
-			} else if (b.pair == BLE_PAIR_DONE || b.pair == BLE_PAIR_FAILED) {
-				ble_pair_clear();
-			} else if (b.pair == BLE_PAIR_NONE) {
-				page = (enum page)((page + 1) % PAGE_COUNT);
-				page_since = now;
-				hw_buzz(40);
+			if (b.pair != BLE_PAIR_NONE) {
+				c.press_pending = false;
+				if (b.pair == BLE_PAIR_CONFIRM || b.pair == BLE_PAIR_ASK) {
+					ble_pair_confirm();
+					hw_buzz(40);
+				} else if (b.pair == BLE_PAIR_DONE || b.pair == BLE_PAIR_FAILED) {
+					ble_pair_clear();
+				}
+			} else if (!wants_double(&c)) {
+				single_press(&c, now);
+			} else if (c.press_pending && now - c.press_at <= DOUBLE_PRESS_MS) {
+				c.press_pending = false;
+				double_press(&c, now);
+			} else {
+				c.press_pending = true;
+				c.press_at = now;
 			}
 			ble_get_status(&b);
 		}
+		/* No second press came: it was a single one. */
+		if (c.press_pending && now - c.press_at > DOUBLE_PRESS_MS) {
+			c.press_pending = false;
+			single_press(&c, now);
+		}
+		tend_note(&c, now);
 
 		/* Refuse requests nobody answered; let results go after a while. */
 		if (pair_waiting_for_wearer(b.pair) && now - pair_since >= PAIR_ANSWER_MS) {
@@ -317,8 +561,9 @@ int main(void)
 		}
 		ble_get_status(&b);
 
-		if (page != PAGE_FACE && now - page_since >= PAGE_TIMEOUT_MS) {
-			page = PAGE_FACE;
+		if (c.mode == MODE_PAGE && c.page != PAGE_FACE &&
+		    now - c.page_since >= PAGE_TIMEOUT_MS) {
+			c.page = PAGE_FACE;
 		}
 
 		if (hw_button_take_long()) {
@@ -352,11 +597,16 @@ int main(void)
 			hw_backlight_for(BACKLIGHT_MS);
 		} else if (b.pair != BLE_PAIR_NONE) {
 			s.screen = UI_PAIR;
+		} else if (c.mode == MODE_CALL) {
+			s.screen = UI_CALL;
+		} else if (c.mode == MODE_CARD) {
+			s.screen = UI_CARD;
 		} else {
-			static const enum ui_screen pages[PAGE_COUNT] = {UI_FACE, UI_STATUS,
-									  UI_SYSTEM};
-			s.screen = pages[page];
+			static const enum ui_screen pages[PAGE_COUNT] = {UI_FACE, UI_INBOX,
+									  UI_STATUS, UI_SYSTEM};
+			s.screen = pages[c.page];
 		}
+		fill_notes(&s, &c, now);
 		show(&s);
 
 		/*
@@ -366,8 +616,7 @@ int main(void)
 		 * the face (which sleeps to the next minute) the hold went unseen
 		 * until the watchdog feeder's 6 s backstop restarted the watch.
 		 */
-		wait = next_wait(&s, page, k_uptime_get_32(), page_since, pair_since,
-				 hw_button_holding());
+		wait = next_wait(&s, &c, k_uptime_get_32(), pair_since, hw_button_holding());
 		wdog_checkin(wait + CHECKIN_SLACK_MS);
 		k_sem_take(&ui_wake, K_MSEC(wait));
 	}

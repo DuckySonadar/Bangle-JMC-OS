@@ -28,10 +28,12 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/atomic.h>
 
 #include <bluetooth/gatt_dm.h>
 #include <bluetooth/services/cts_client.h>
 
+#include "ancs.h"
 #include "clock.h"
 
 /* 7905F431-B5CE-4E99-A40F-4B1E122D00D0, from Apple's ANCS specification. */
@@ -66,6 +68,15 @@ static struct bt_conn *pair_conn; /* connection waiting for the wearer's answer 
 static bool discovery_started;
 static bool adv_fast = true;
 static bool shutting_down;
+/*
+ * Set when a real connection ends, so recycled() knows the freed object was
+ * a link. Stopping connectable advertising frees Zephyr's placeholder object
+ * too and fires recycled(), which must not restart advertising: adv_start()
+ * stops advertising itself, so that would loop forever on the system work
+ * queue (seen on hardware: from the 30 s fast-to-slow switch on, the main
+ * loop never ran again and the hang check restarted the watch at 66 s).
+ */
+static atomic_t link_ended;
 
 static struct bt_cts_client cts;
 static struct k_work adv_work;
@@ -165,9 +176,12 @@ static void cts_refresh(struct k_work *w)
 static void discovery_completed(struct bt_gatt_dm *dm, void *ctx)
 {
 	int err = bt_cts_handles_assign(dm, &cts);
+	struct bt_conn *c = bt_gatt_dm_conn_get(dm);
 
 	ARG_UNUSED(ctx);
 	bt_gatt_dm_data_release(dm);
+	/* Discovery is one at a time: notifications next, whatever CTS found. */
+	ancs_start(c);
 	if (err) {
 		LOCKED(st.cts = BLE_CTS_NOT_FOUND);
 		wake();
@@ -183,17 +197,17 @@ static void discovery_completed(struct bt_gatt_dm *dm, void *ctx)
 
 static void discovery_not_found(struct bt_conn *c, void *ctx)
 {
-	ARG_UNUSED(c);
 	ARG_UNUSED(ctx);
+	ancs_start(c);
 	LOCKED(st.cts = BLE_CTS_NOT_FOUND);
 	wake();
 }
 
 static void discovery_error(struct bt_conn *c, int err, void *ctx)
 {
-	ARG_UNUSED(c);
 	ARG_UNUSED(err);
 	ARG_UNUSED(ctx);
+	ancs_start(c);
 	LOCKED(st.cts = BLE_CTS_READ_FAILED);
 	wake();
 }
@@ -261,7 +275,10 @@ static void disconnected(struct bt_conn *c, uint8_t reason)
 	struct bt_conn *drop = NULL, *drop_pair = NULL;
 
 	ARG_UNUSED(reason);
+	/* Before any unref below, in case ours is the last and frees it. */
+	atomic_set(&link_ended, 1);
 	k_work_cancel_delayable(&cts_refresh_work);
+	ancs_stop(c);
 	LOCKED({
 		if (c == conn) {
 			drop = conn;
@@ -291,7 +308,14 @@ static void disconnected(struct bt_conn *c, uint8_t reason)
 
 static void recycled(void)
 {
-	/* The connection object is free again: advertise (fast) for the next one. */
+	/*
+	 * A connection object is free again. Only after a link ended: advertise
+	 * (fast) for the next one. Otherwise it was the advertising placeholder,
+	 * freed by our own bt_le_adv_stop(); see link_ended.
+	 */
+	if (!atomic_cas(&link_ended, 1, 0)) {
+		return;
+	}
 	adv_fast = true;
 	k_work_submit(&adv_work);
 }
@@ -317,6 +341,7 @@ static void security_changed(struct bt_conn *c, bt_security_t level, enum bt_sec
 		LOCKED(st.cts = BLE_CTS_DISCOVERING);
 		if (bt_gatt_dm_start(c, BT_UUID_CTS, &discovery_cb, NULL)) {
 			LOCKED(st.cts = BLE_CTS_READ_FAILED);
+			ancs_start(c);
 		}
 	}
 	wake();
@@ -480,6 +505,7 @@ int ble_init(struct k_sem *wake_sem)
 	k_work_init_delayable(&adv_slow_work, adv_go_slow);
 	k_work_init_delayable(&cts_refresh_work, cts_refresh);
 	bt_cts_client_init(&cts);
+	ancs_init(wake_sem);
 
 	err = bt_conn_auth_cb_register(&auth_cb);
 	if (!err) {

@@ -35,9 +35,14 @@
   | Address | Contents |
   |---|---|
   | `0x00000` | MBR + S140 v6 SoftDevice. Left in place: the bootloader boots through it. |
-  | `0x26000` | JMC OS (828 KB available) |
-  | `0xF5000` | 3 storage pages: settings and bonds (Zephyr NVS). The SDK 15 DFU code reserves these 3 pages for app data, so updates should leave them alone. Espruino kept its bonds here in FDS format; M1 erases those once. |
-  | `0xF8000` | Bootloader and its settings. Never written. |
+  | `0x26000` | JMC OS (824 KB available) |
+  | `0xF4000` | 3 storage pages: settings and bonds (Zephyr NVS). The SDK 15 DFU code reserves these 3 pages below the bootloader for app data, so updates should leave them alone. Espruino kept its bonds here in FDS format; M1 erases those once. |
+  | `0xF7000` | Bootloader (to `0xFDFFF`), MBR parameters (`0xFE000`) and bootloader settings (`0xFF000`). Never written. |
+
+  Builds up to d063d3a put the storage pages at `0xF5000`–`0xF7FFF`, which
+  overlaps the bootloader's first page. Their first start erased it, leaving
+  the bootloader unable to start. See "Repairing the bootloader" in
+  [FLASHING.md](FLASHING.md).
 
 - **Watchdog:** the bootloader starts a 5 s hardware watchdog before jumping
   to the app (Espruino `targets/nrf5x_dfu/dfu_main.c`), and it can't be
@@ -74,6 +79,8 @@ Fallbacks: GPS time, or a companion app.
   guard, unused parts asleep. *Built; awaiting a hardware test.*
 - **M2 Inbox.** ANCS notifications with a buzz, a notification card, an inbox
   list, and answer/decline. Rules decide per app and category: always ask,
-  auto-decline, or just show.
+  auto-decline, or just show. Button only (touch stays asleep): one press or
+  two. The rules are a table in `app/src/rules.c`. *Runs on a watch;
+  notifications confirmed with an iPhone.*
 - **M3 Uplink (optional).** A companion iOS app, if "send" ever needs to mean
   more than ANCS actions.

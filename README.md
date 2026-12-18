@@ -9,7 +9,7 @@ It installs over Bluetooth from an iPhone through the watch's existing
 bootloader, and you can always flash Espruino back.
 **[How to install →](docs/FLASHING.md)**
 
-![M1 screens, rendered by the firmware's own drawing code](docs/design/m1-screens.png)
+![M2 screens, rendered by the firmware's own drawing code](docs/design/m2-screens.png)
 
 ## Status
 
@@ -17,7 +17,7 @@ bootloader, and you can always flash Espruino back.
 |---|---|---|
 | **M0 Heartbeat** | Boots through Espruino's bootloader and feeds its watchdog. Drives the display, button, buzzer, backlight and battery. Hold-to-reboot recovery. | **Runs on a watch.** Confirmed: install over Bluetooth, display, button, hold-to-reboot, watchdog, battery voltage, 32 kHz crystal, touch-chip sleep. Still to check: charger detection, battery life. |
 | **M1 Clock** | Watch face; pairs from iOS Settings with a code check on the watch; gets the time from the iPhone (Current Time Service); reconnects on its own; turns off; records why it restarted; sleeps the parts it doesn't use yet | **Runs on a watch.** Confirmed: Bluetooth starts and advertises, and the iPhone pairs through nRF Connect (after which iOS lists JMC OS under My Devices), the link is encrypted, and the time from the iPhone is right. The first build wasn't listed in iOS Settings; the current one advertises the way Espruino does, which should fix that (see below). Rest of [the check list](docs/FLASHING.md#what-id-like-you-to-check) to do. |
-| M2 Inbox | iPhone notifications through ANCS (no iOS app needed); answer or decline from the watch, by hand or by rules on app and category | Next |
+| **M2 Inbox** | iPhone notifications through ANCS (no iOS app needed): a buzz and a card, an inbox, unread count on the face; answer or decline calls and clear notifications with the button; rules on app and category (`app/src/rules.c`) | **Runs on a watch.** Confirmed with an iPhone: notifications arrive and show. Still to check: answering and declining calls, clearing, the rules. |
 
 Known on hardware:
 
@@ -86,7 +86,7 @@ so the same build always gives the same zip.
 Other tools:
 
 - `python3 tools/preview.py` compiles the UI code for your computer and
-  renders the screens to `docs/design/m1-screens.png`. It fails if any screen
+  renders the screens to `docs/design/m2-screens.png`. It fails if any screen
   draws text into the outermost two pixels. Needs a C compiler and Pillow.
 - `host/test_caltime.c` checks the calendar code against dates from Python's
   `datetime`. The build command is at the top of the file.
@@ -129,8 +129,8 @@ Type: **Anton** for display numerals and headings (the site's Impact
 fallback), **Departure Mono** for kickers and labels, **Inter Bold** for body
 text. All are pre-rendered to 1-bit bitmaps at their final pixel size.
 [`docs/design/m1-m2-mockups.png`](docs/design/m1-m2-mockups.png) shows the
-mockups the M1 clock and pairing screens follow, and the planned M2
-notification screens.
+mockups the M1 clock and pairing screens and the M2 notification screens
+follow.
 
 ## Credits and licences
 

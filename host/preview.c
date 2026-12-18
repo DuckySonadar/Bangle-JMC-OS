@@ -47,6 +47,35 @@ static void dump(const char *dir, const char *name)
 	fclose(f);
 }
 
+/* A note as ancs.c would file it: text from the iPhone goes through the same clean-up. */
+static struct note mknote(uint32_t uid, uint8_t cat, uint8_t rule, const char *app_id,
+			  const char *title, const char *sub, const char *msg, const char *pos,
+			  const char *neg, bool unread)
+{
+	struct note n;
+
+	memset(&n, 0, sizeof(n));
+	n.uid = uid;
+	n.cat = cat;
+	n.rule = rule;
+	n.unread = unread;
+	n.has_pos = pos != NULL;
+	n.has_neg = neg != NULL;
+	n.when_s = -1;
+	strncpy(n.app_id, app_id, sizeof(n.app_id) - 1);
+	app_display_name(n.app_id, n.app, sizeof(n.app));
+	text_from_utf8(n.title, sizeof(n.title), (const uint8_t *)title, strlen(title));
+	text_from_utf8(n.sub, sizeof(n.sub), (const uint8_t *)sub, strlen(sub));
+	text_from_utf8(n.msg, sizeof(n.msg), (const uint8_t *)msg, strlen(msg));
+	if (pos) {
+		text_from_utf8(n.pos, sizeof(n.pos), (const uint8_t *)pos, strlen(pos));
+	}
+	if (neg) {
+		text_from_utf8(n.neg, sizeof(n.neg), (const uint8_t *)neg, strlen(neg));
+	}
+	return n;
+}
+
 static void frame(const char *dir, const char *name, const struct ui_state *s)
 {
 	ui_draw(&fb, s);
@@ -58,7 +87,7 @@ int main(int argc, char **argv)
 	const char *dir = argc > 1 ? argv[1] : ".";
 	struct ui_state s = {
 		.build = "a1b2c3d",
-		.milestone = "M1",
+		.milestone = "M2",
 		.time_set = true,
 		.now = {.year = 2026, .month = 12, .day = 12, .hour = 22, .min = 42, .wday = 5},
 		.since_sync_s = 2 * 60 + 5,
@@ -145,6 +174,76 @@ int main(int argc, char **argv)
 
 	s.screen = UI_OFF;
 	frame(dir, "16_off", &s);
+
+	/* ---- M2: notifications ---- */
+	struct note sam = mknote(11, NOTE_CAT_SOCIAL, RULE_ASK, "com.apple.MobileSMS", "Sam", "",
+				 "Print finished! The dragon came out perfect. Come look.", NULL,
+				 "Clear", true);
+	struct note fair = mknote(12, NOTE_CAT_SCHEDULE, RULE_ASK, "com.apple.mobilecal",
+				  "Craft fair 9am", "", "Booth 14 \xc2\xb7 bring the banner", NULL,
+				  "Clear", true);
+	struct note order = mknote(13, NOTE_CAT_EMAIL, RULE_SHOW, "com.apple.mobilemail",
+				   "Order #2291", "Maker Supply Co.",
+				   "\xe2\x80\x9cYour filament is on its way\xe2\x80\x9d \xe2\x80\x94 "
+				   "3 spools of PETG, 1 of TPU. Tracking number and delivery window "
+				   "inside. Thanks for ordering again! \xf0\x9f\x93\xa6",
+				   NULL, "Clear", true);
+	struct note missed = mknote(14, NOTE_CAT_MISSED_CALL, RULE_SHOW, "com.apple.mobilephone",
+				    "\xe2\x80\xaaMom\xe2\x80\xac", "", "Missed Call", NULL, NULL, false);
+
+	s.screen = UI_FACE;
+	s.link = BLE_LINK_SECURE;
+	s.sec_err = NULL;
+	s.cts = BLE_CTS_SYNCED;
+	s.since_sync_s = 2 * 60;
+	s.now.hour = 10;
+	s.now.min = 42;
+	s.ancs = ANCS_ON;
+	s.unread = 3;
+	s.inbox_count = 4;
+	frame(dir, "17_face_messages", &s);
+
+	s.screen = UI_CARD;
+	s.card = sam;
+	s.card_age_s = 2 * 60;
+	s.card_pos = 1;
+	s.card_total = 4;
+	frame(dir, "18_card_message", &s);
+
+	s.card = order;
+	s.card_age_s = 3 * 3600;
+	s.card_pos = 4;
+	s.card_total = 4;
+	frame(dir, "19_card_long", &s);
+
+	s.screen = UI_CALL;
+	s.card = mknote(20, NOTE_CAT_INCOMING_CALL, RULE_ASK, "com.apple.mobilephone", "Mom",
+			"mobile", "Incoming Call", "Accept", "Decline", true);
+	s.ring_s = 4;
+	frame(dir, "20_call", &s);
+
+	s.card = mknote(21, NOTE_CAT_INCOMING_CALL, RULE_ASK, "com.apple.mobilephone",
+			"\xe2\x80\xaa+1 (555) 010-4477\xe2\x80\xac", "", "Incoming Call",
+			"Accept", "Decline", true);
+	s.ring_s = 17;
+	frame(dir, "21_call_number", &s);
+
+	s.screen = UI_INBOX;
+	s.rows[0] = sam;
+	s.rows[1] = fair;
+	s.rows[2] = order;
+	s.rows[3] = missed;
+	s.nrows = 4;
+	s.inbox_count = 6;
+	s.unread = 3;
+	s.last_min_of_day = 10 * 60 + 41;
+	frame(dir, "22_inbox", &s);
+
+	s.ancs = ANCS_OFF;
+	s.nrows = 0;
+	s.inbox_count = 0;
+	s.unread = 0;
+	frame(dir, "23_inbox_not_linked", &s);
 
 	if (problems) {
 		printf("%d frame(s) draw at the edge\n", problems);

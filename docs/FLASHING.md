@@ -110,8 +110,9 @@ dashes for the time and a yellow **PAIR ME** tag.
 4. The watch shows **PAIRED WITH IPHONE**. Within a few seconds the face
    shows the time and date, and a cyan **LINK** tag.
 
-iOS may also ask whether JMC OS can show your notifications. Saying yes is
-fine. M1 doesn't use notifications yet; M2 will.
+iOS also asks whether JMC OS can show your notifications. Say **Allow**:
+that's how notifications reach the watch. (If you said no, turn on *Share
+System Notifications* for JMC OS under Settings → Bluetooth → ⓘ.)
 
 If JMC OS doesn't appear in Bluetooth settings, use *nRF Connect for Mobile*
 instead: on the **Scanner** tab, tap **Connect** next to *JMC OS*, and the same
@@ -125,7 +126,12 @@ You don't need to do anything.
 
 | Do this | What happens |
 |---|---|
-| Short press | Face → **STATUS** → **SYSTEM** → face. Short buzz, backlight on for 5 s. Pages go back to the face after 30 s. |
+| Short press | Face → **INBOX** → **STATUS** → **SYSTEM** → face. Short buzz, backlight on for 5 s. Pages go back to the face after 30 s. |
+| On the inbox: press twice | Opens the newest notification. |
+| On a notification: press | The next (older) one, or closes after the last. Cards close by themselves after 30 s. |
+| On a notification: press twice | Clears it on the iPhone, when the card shows a red **CLEAR** (the label is the iPhone's). |
+| Incoming call: press | **Answers** on the iPhone. |
+| Incoming call: press twice | **Declines.** |
 | Short press during pairing | Accepts the pairing request (only press if the codes match). |
 | Hold 1.5 s, then let go | **Turns the watch off.** The screen says *RELEASE TO TURN OFF* while you hold. |
 | Hold 5 s | Restarts (*REBOOTING*, then the bootloader). Keep holding into the bar for update mode. |
@@ -143,8 +149,25 @@ What the face shows:
   - **RE-PAIR**: encryption failed. See "If something goes wrong".
 - **Big numbers:** hours in white, minutes in red. They update once a minute.
 - **Right-hand column:** battery (with **CHARGING** on the charger), and how
-  long ago the time came from the phone. The empty top slot is for unread
-  messages, which arrive in M2.
+  long ago the time came from the phone. The top slot counts unread
+  notifications (red when there are any).
+
+Notifications:
+
+- A new notification buzzes once and pops up as a card: app and age at the
+  top, the title, then the message. Calls take the whole screen and buzz
+  every 1.5 s until you answer, decline or the iPhone stops ringing.
+- The inbox keeps the 8 newest. Clearing a notification on the iPhone
+  removes it from the watch too.
+- Notifications that were already on the iPhone when the watch connects are
+  listed in the inbox but don't buzz. Nor do ones iOS marks as silent.
+- Which ones pop up is set by a table in `app/src/rules.c`, by app and
+  category (ask, show, quiet, decline straight away). By default calls,
+  messages and calendar alerts pop up with their actions; mail and most
+  apps pop up without them; news, entertainment and finance go to the inbox
+  quietly. Change the table and rebuild.
+- Text the watch has no letters for (emoji, most non-Latin scripts) is left
+  out; accented Latin letters show without their accents.
 
 The time is lost when the watch restarts or turns off, until the iPhone
 reconnects, which normally takes a few seconds. The watch also re-reads the
@@ -261,8 +284,8 @@ charge it first. Probes that work:
 - **Erasing the whole chip.** The chip holds five things:
   - Nordic's MBR and SoftDevice, at `0x00000`–`0x25FFF`.
   - JMC OS, from `0x26000`. Build 1d6a201 ends at `0x58AC7`.
-  - Your pairing, at `0xF5000`–`0xF7FFF`.
-  - Espruino's bootloader, from `0xF8000`.
+  - Your pairing, at `0xF4000`–`0xF6FFF`.
+  - Espruino's bootloader, from `0xF7000`.
   - The bootloader's address, kept in UICR.
 
   Any full erase removes the bootloader, and Bluetooth updates with it. That
@@ -301,13 +324,16 @@ renamed. It's the same image as the `.zip`, byte for byte, plus its address.
    ```
    openocd -c "set WORKAREASIZE 0" -f interface/cmsis-dap.cfg -f target/nrf52.cfg \
      -c "adapter speed 1000" \
-     -c "init; mdw 0x10000100 2; mdw 0x10001014; mdw 0x10001208; exit"
+     -c "init" -c "echo [mdw 0x10000100 2]; echo [mdw 0x10001014]; echo [mdw 0x10001208]; exit"
    ```
+
+   (OpenOCD 0.12 doesn't print `mdw` results from `-c` on its own, hence the
+   `echo`.)
 
    You should see:
    - `0x10000100: 00052840 4141xx30`. This is the part number and variant.
      If the variant's third byte is `46` (the letter F), the chip is revision 3.
-   - `0x10001014`: where the bootloader starts. I expect `000f8000`; tell me
+   - `0x10001014`: where the bootloader starts. I expect `000f7000`; tell me
      if it's different.
    - `0x10001208`: UICR.APPROTECT. Any value is fine if it was read at all.
 
@@ -322,6 +348,13 @@ renamed. It's the same image as the `.zip`, byte for byte, plus its address.
 
    This erases only `0x26000`–`0x58FFF`, the pages the image covers. Then it
    writes, verifies and restarts. Wait for `** Verified OK **`.
+
+   **The bootloader will then refuse the new image.** On every normal start
+   it checks the app's size and CRC-32 against its settings page at
+   `0xFF000`, which still describes the last image installed over Bluetooth.
+   The watch stays in update mode; send the build's `.zip` from the iPhone and
+   it starts normally. To skip that, write a settings page for the new image
+   in the same session (see "Repairing the bootloader" below for how).
 3. The watch shows the splash with the new build. The RESET line says
    **Firmware update**, and the phone should still be paired.
 
@@ -330,6 +363,40 @@ jmc-os-m1-1d6a201.hex --sectorerase --verify --reset` instead. That runs
 SEGGER's loader on the watch's CPU, so the watchdog point above applies. A
 J-Link is quick, so it will probably finish inside five seconds, but I haven't
 tested that.
+
+## Repairing the bootloader
+
+Builds up to d063d3a kept settings at `0xF5000`–`0xF7FFF`, but Espruino's
+bootloader starts at `0xF7000` (`secure_bootloader_gcc_nrf52.ld`, and UICR
+says so on the watch). The first start of those builds erased the
+bootloader's first page, which holds its vector table. Bluetooth updates then
+stop working, and the next restart probably doesn't get past the MBR. The
+debug port still works (the watch checked was variant AAC0, not revision 3),
+so it can be repaired over SWD. This is how one watch was repaired on
+2026-12-18:
+
+1. **Back up** the whole flash, UICR and FICR with `dump_image` (11 s at
+   4 MHz).
+2. **Find the bootloader version.** Its strings include ` DFU 2v19`.
+   Espruino doesn't publish bootloader binaries, so build that release:
+   `RELEASE_2V19`, nRF5 SDK 15.0 installed as in `scripts/provision.sh`, Arm
+   GCC `8-2018-q4-major` (the compiler Espruino's CI used), then
+   `make BOARD=BANGLEJS2 RELEASE=1 BOOTLOADER=1`.
+3. **Prove it's the same build.** `0xF8000`–`0xFDFFF` of the build must match
+   the watch byte for byte (it did: 0 bytes differed). Then its first page,
+   `0xF7000`–`0xF7FFF`, is the page that was erased.
+4. **Build a settings page** for the image you're about to write: copy the
+   watch's `0xFF000` page, set `bank_0.image_size` (offset `0x18`) and
+   `bank_0.image_crc` (offset `0x1C`, zlib CRC-32 of the image from
+   `0x26000`), then set the first word to the CRC-32 of bytes `4`–`91`. Check
+   the method first by recomputing the CRCs already on the watch.
+5. **With the CPU halted** (`halt`, not `reset halt`, which would run the
+   broken boot path), write the bootloader page, the new JMC OS `.hex` and the
+   settings page with `flash write_image erase`, `verify_image` all three,
+   read the top of flash back, and only then `reset run`.
+
+After the restart the CPU should be running inside JMC OS with VTOR at
+`0x26000`.
 
 ## Going back to Espruino
 
