@@ -35,9 +35,14 @@
   | Address | Contents |
   |---|---|
   | `0x00000` | MBR + S140 v6 SoftDevice. Left in place: the bootloader boots through it. |
-  | `0x26000` | JMC OS (828 KB available) |
-  | `0xF5000` | 3 storage pages: settings and bonds (Zephyr NVS). The SDK 15 DFU code reserves these 3 pages for app data, so updates should leave them alone. Espruino kept its bonds here in FDS format; M1 erases those once. |
-  | `0xF8000` | Bootloader and its settings. Never written. |
+  | `0x26000` | JMC OS (824 KB available) |
+  | `0xF4000` | 3 storage pages: settings and bonds (Zephyr NVS). The SDK 15 DFU code reserves these 3 pages below the bootloader for app data, so updates should leave them alone. Espruino kept its bonds here in FDS format; M1 erases those once. |
+  | `0xF7000` | Bootloader (to `0xFDFFF`), MBR parameters (`0xFE000`) and bootloader settings (`0xFF000`). Never written. |
+
+  Builds up to d063d3a put the storage pages at `0xF5000`–`0xF7FFF`, which
+  overlaps the bootloader's first page. Their first start erased it, leaving
+  the bootloader unable to start. See "Repairing the bootloader" in
+  [FLASHING.md](FLASHING.md).
 
 - **Watchdog:** the bootloader starts a 5 s hardware watchdog before jumping
   to the app (Espruino `targets/nrf5x_dfu/dfu_main.c`), and it can't be

@@ -1,5 +1,5 @@
 /*
- * The 12 kB storage partition (0xF5000) and Zephyr's settings store in it:
+ * The 12 kB storage partition (0xF4000) and Zephyr's settings store in it:
  * Bluetooth bonds and a few JMC OS values.
  *
  * Espruino's bootloader leaves these three pages alone during updates: the

@@ -28,6 +28,7 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/atomic.h>
 
 #include <bluetooth/gatt_dm.h>
 #include <bluetooth/services/cts_client.h>
@@ -66,6 +67,15 @@ static struct bt_conn *pair_conn; /* connection waiting for the wearer's answer 
 static bool discovery_started;
 static bool adv_fast = true;
 static bool shutting_down;
+/*
+ * Set when a real connection ends, so recycled() knows the freed object was
+ * a link. Stopping connectable advertising frees Zephyr's placeholder object
+ * too and fires recycled(), which must not restart advertising: adv_start()
+ * stops advertising itself, so that would loop forever on the system work
+ * queue (seen on hardware: from the 30 s fast-to-slow switch on, the main
+ * loop never ran again and the hang check restarted the watch at 66 s).
+ */
+static atomic_t link_ended;
 
 static struct bt_cts_client cts;
 static struct k_work adv_work;
@@ -261,6 +271,8 @@ static void disconnected(struct bt_conn *c, uint8_t reason)
 	struct bt_conn *drop = NULL, *drop_pair = NULL;
 
 	ARG_UNUSED(reason);
+	/* Before any unref below, in case ours is the last and frees it. */
+	atomic_set(&link_ended, 1);
 	k_work_cancel_delayable(&cts_refresh_work);
 	LOCKED({
 		if (c == conn) {
@@ -291,7 +303,14 @@ static void disconnected(struct bt_conn *c, uint8_t reason)
 
 static void recycled(void)
 {
-	/* The connection object is free again: advertise (fast) for the next one. */
+	/*
+	 * A connection object is free again. Only after a link ended: advertise
+	 * (fast) for the next one. Otherwise it was the advertising placeholder,
+	 * freed by our own bt_le_adv_stop(); see link_ended.
+	 */
+	if (!atomic_cas(&link_ended, 1, 0)) {
+		return;
+	}
 	adv_fast = true;
 	k_work_submit(&adv_work);
 }

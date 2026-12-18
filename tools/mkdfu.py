@@ -57,7 +57,7 @@ SD_REQ = (0xA9, 0xAE, 0xB6)
 # Where the application must sit: after the MBR and SoftDevice, and before the
 # storage pages and the bootloader. Matches the board's devicetree partitions.
 APP_START = 0x26000
-APP_END = 0xF5000
+APP_END = 0xF4000
 
 # dfu-cc.proto enums
 OP_INIT = 1

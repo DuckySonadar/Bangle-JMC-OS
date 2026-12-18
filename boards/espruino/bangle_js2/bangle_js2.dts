@@ -175,12 +175,14 @@
 &flash0 {
 	/*
 	 * 0x00000 MBR + S140 v6 SoftDevice (152 kB): kept, the bootloader needs it
-	 * 0x26000 JMC OS                    (828 kB)
-	 * 0xF5000 settings / bonds          (12 kB): the 3 pages Espruino uses for
-	 *                                    its own storage, just under the
-	 *                                    bootloader (unverified whether DFU
-	 *                                    preserves them)
-	 * 0xF8000 Espruino DFU bootloader + its settings (32 kB): never touched
+	 * 0x26000 JMC OS                    (824 kB)
+	 * 0xF4000 settings / bonds          (12 kB): the 3 pages just under the
+	 *                                    bootloader that SDK 15 DFU keeps for
+	 *                                    app data (NRF_DFU_APP_DATA_AREA_SIZE)
+	 * 0xF7000 Espruino DFU bootloader   (28 kB), then the MBR parameter page
+	 *         (0xFE000) and bootloader settings (0xFF000): never touched.
+	 *         UICR.BOOTLOADERADDR is 0xF7000 (Espruino's
+	 *         secure_bootloader_gcc_nrf52.ld), confirmed on a watch over SWD.
 	 */
 	partitions {
 		compatible = "fixed-partitions";
@@ -195,18 +197,18 @@
 
 		code_partition: partition@26000 {
 			label = "jmc-os";
-			reg = <0x00026000 0x000cf000>;
+			reg = <0x00026000 0x000ce000>;
 		};
 
-		storage_partition: partition@f5000 {
+		storage_partition: partition@f4000 {
 			label = "storage";
-			reg = <0x000f5000 0x00003000>;
+			reg = <0x000f4000 0x00003000>;
 		};
 
-		boot_partition: partition@f8000 {
+		boot_partition: partition@f7000 {
 			label = "espruino-bootloader";
 			read-only;
-			reg = <0x000f8000 0x00008000>;
+			reg = <0x000f7000 0x00009000>;
 		};
 	};
 };
