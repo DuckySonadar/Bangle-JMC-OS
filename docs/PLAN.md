@@ -79,6 +79,8 @@ Fallbacks: GPS time, or a companion app.
   guard, unused parts asleep. *Built; awaiting a hardware test.*
 - **M2 Inbox.** ANCS notifications with a buzz, a notification card, an inbox
   list, and answer/decline. Rules decide per app and category: always ask,
-  auto-decline, or just show.
+  auto-decline, or just show. Button only (touch stays asleep): one press or
+  two. The rules are a table in `app/src/rules.c`. *Runs on a watch;
+  notifications confirmed with an iPhone.*
 - **M3 Uplink (optional).** A companion iOS app, if "send" ever needs to mean
   more than ANCS actions.

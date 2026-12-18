@@ -27,6 +27,9 @@ target_sources(app PRIVATE
   src/store.c
   src/clock.c
   src/ble.c
+  src/ancs.c
+  src/inbox.c
+  src/rules.c
   src/ui/gfx.c
   src/ui/fonts.c
   src/ui/caltime.c

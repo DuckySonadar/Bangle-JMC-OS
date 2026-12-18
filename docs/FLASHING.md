@@ -110,8 +110,9 @@ dashes for the time and a yellow **PAIR ME** tag.
 4. The watch shows **PAIRED WITH IPHONE**. Within a few seconds the face
    shows the time and date, and a cyan **LINK** tag.
 
-iOS may also ask whether JMC OS can show your notifications. Saying yes is
-fine. M1 doesn't use notifications yet; M2 will.
+iOS also asks whether JMC OS can show your notifications. Say **Allow**:
+that's how notifications reach the watch. (If you said no, turn on *Share
+System Notifications* for JMC OS under Settings → Bluetooth → ⓘ.)
 
 If JMC OS doesn't appear in Bluetooth settings, use *nRF Connect for Mobile*
 instead: on the **Scanner** tab, tap **Connect** next to *JMC OS*, and the same
@@ -125,7 +126,12 @@ You don't need to do anything.
 
 | Do this | What happens |
 |---|---|
-| Short press | Face → **STATUS** → **SYSTEM** → face. Short buzz, backlight on for 5 s. Pages go back to the face after 30 s. |
+| Short press | Face → **INBOX** → **STATUS** → **SYSTEM** → face. Short buzz, backlight on for 5 s. Pages go back to the face after 30 s. |
+| On the inbox: press twice | Opens the newest notification. |
+| On a notification: press | The next (older) one, or closes after the last. Cards close by themselves after 30 s. |
+| On a notification: press twice | Clears it on the iPhone, when the card shows a red **CLEAR** (the label is the iPhone's). |
+| Incoming call: press | **Answers** on the iPhone. |
+| Incoming call: press twice | **Declines.** |
 | Short press during pairing | Accepts the pairing request (only press if the codes match). |
 | Hold 1.5 s, then let go | **Turns the watch off.** The screen says *RELEASE TO TURN OFF* while you hold. |
 | Hold 5 s | Restarts (*REBOOTING*, then the bootloader). Keep holding into the bar for update mode. |
@@ -143,8 +149,25 @@ What the face shows:
   - **RE-PAIR**: encryption failed. See "If something goes wrong".
 - **Big numbers:** hours in white, minutes in red. They update once a minute.
 - **Right-hand column:** battery (with **CHARGING** on the charger), and how
-  long ago the time came from the phone. The empty top slot is for unread
-  messages, which arrive in M2.
+  long ago the time came from the phone. The top slot counts unread
+  notifications (red when there are any).
+
+Notifications:
+
+- A new notification buzzes once and pops up as a card: app and age at the
+  top, the title, then the message. Calls take the whole screen and buzz
+  every 1.5 s until you answer, decline or the iPhone stops ringing.
+- The inbox keeps the 8 newest. Clearing a notification on the iPhone
+  removes it from the watch too.
+- Notifications that were already on the iPhone when the watch connects are
+  listed in the inbox but don't buzz. Nor do ones iOS marks as silent.
+- Which ones pop up is set by a table in `app/src/rules.c`, by app and
+  category (ask, show, quiet, decline straight away). By default calls,
+  messages and calendar alerts pop up with their actions; mail and most
+  apps pop up without them; news, entertainment and finance go to the inbox
+  quietly. Change the table and rebuild.
+- Text the watch has no letters for (emoji, most non-Latin scripts) is left
+  out; accented Latin letters show without their accents.
 
 The time is lost when the watch restarts or turns off, until the iPhone
 reconnects, which normally takes a few seconds. The watch also re-reads the

@@ -177,7 +177,8 @@ static void draw_face(struct gfx *g, const struct ui_state *s)
 	gfx_text(g, &font_anton_80, 4, BIG1_Y, h, JMC_TEXT);
 	gfx_text(g, &font_anton_80, 4, BIG2_Y, m, JMC_ORANGE);
 
-	/* The top slot is for unread messages, which arrive in milestone 2. */
+	put_u(v, (uint32_t)s->unread);
+	stat(g, 54, v, s->unread ? JMC_ORANGE : JMC_TEXT, "MSGS");
 	if (s->batt_pct >= 0) {
 		put_s(put_u(v, (uint32_t)s->batt_pct), "%");
 	} else {
@@ -397,6 +398,359 @@ static void draw_pair(struct gfx *g, const struct ui_state *s)
 	}
 }
 
+/* ---- notifications ----------------------------------------------------------- */
+
+static const struct {
+	const char *tag;
+	uint8_t c;
+} cats[NOTE_CAT_COUNT] = {
+	[NOTE_CAT_OTHER] = {"APP", JMC_TEXT},
+	[NOTE_CAT_INCOMING_CALL] = {"CALL", JMC_ORANGE},
+	[NOTE_CAT_MISSED_CALL] = {"CALL", JMC_ORANGE},
+	[NOTE_CAT_VOICEMAIL] = {"VM", JMC_ORANGE},
+	[NOTE_CAT_SOCIAL] = {"MSG", JMC_MINT},
+	[NOTE_CAT_SCHEDULE] = {"CAL", JMC_YELLOW},
+	[NOTE_CAT_EMAIL] = {"MAIL", JMC_PURPLE},
+	[NOTE_CAT_NEWS] = {"NEWS", JMC_YELLOW},
+	[NOTE_CAT_FITNESS] = {"FIT", JMC_MINT},
+	[NOTE_CAT_FINANCE] = {"BANK", JMC_PURPLE},
+	[NOTE_CAT_LOCATION] = {"MAP", JMC_MINT},
+	[NOTE_CAT_ENTERTAINMENT] = {"FUN", JMC_PURPLE},
+};
+
+static const char *cat_tag(uint8_t c)
+{
+	return c < NOTE_CAT_COUNT ? cats[c].tag : "APP";
+}
+
+static uint8_t cat_color(uint8_t c)
+{
+	return c < NOTE_CAT_COUNT ? cats[c].c : JMC_TEXT;
+}
+
+/* Copy at most n - 1 bytes, upper-casing ASCII letters (Anton is set in capitals). */
+static void upcase(char *dst, const char *src, size_t n)
+{
+	size_t i = 0;
+
+	for (; src[i] && i + 1 < n; i++) {
+		char c = src[i];
+
+		dst[i] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+	}
+	dst[i] = 0;
+}
+
+/* Drop the last character of a UTF-8 string (ASCII or the two-byte U+00B7). */
+static void chop(char *s, size_t *len)
+{
+	if (*len && (unsigned char)s[*len - 1] >= 0x80) {
+		while (*len && (unsigned char)s[*len - 1] >= 0x80) {
+			(*len)--;
+		}
+	} else if (*len) {
+		(*len)--;
+	}
+	s[*len] = 0;
+}
+
+/* Copy src into dst (n bytes), shortened with "..." if it's wider than max_w. */
+static void fit(const struct font *f, const char *src, int max_w, char *dst, size_t n)
+{
+	size_t len;
+
+	put_s(dst, "");
+	for (len = 0; src[len] && len + 1 < n; len++) {
+		dst[len] = src[len];
+	}
+	dst[len] = 0;
+	if (gfx_text_width(f, dst) <= max_w) {
+		return;
+	}
+	while (len) {
+		chop(dst, &len);
+		while (len && dst[len - 1] == ' ') {
+			dst[--len] = 0;
+		}
+		if (len + 4 <= n) {
+			put_s(dst + len, "...");
+			if (gfx_text_width(f, dst) <= max_w) {
+				return;
+			}
+			dst[len] = 0;
+		}
+	}
+}
+
+/*
+ * Word-wrap text into at most max_lines lines max_w wide, baselines lh apart
+ * from y. A word too long for a line is broken; text that doesn't fit ends
+ * in "...". Returns the number of lines drawn.
+ */
+static int wrap(struct gfx *g, const struct font *f, int x, int y, int lh, int max_w,
+		int max_lines, const char *text, uint8_t c)
+{
+	char line[NOTE_MSG_LEN + 4];
+	int lines = 0;
+	const char *p = text;
+
+	while (*p == ' ') {
+		p++;
+	}
+	while (*p && lines < max_lines) {
+		size_t len = 0, last_fit = 0, brk = 0;
+		const char *q = p;
+
+		/* Take words while they fit. */
+		while (*q && len + 1 < sizeof(line) - 4) {
+			line[len++] = *q++;
+			line[len] = 0;
+			if (gfx_text_width(f, line) > max_w) {
+				len--;
+				line[len] = 0;
+				q--;
+				break;
+			}
+			last_fit = len;
+			if (*q == ' ' || !*q) {
+				brk = len;
+			}
+		}
+		if (*q && brk) {
+			/* Break after the last whole word. */
+			len = brk;
+			q = p + brk;
+		} else {
+			len = last_fit;
+			/* Don't split U+00B7 across lines. */
+			while (len && (unsigned char)p[len - 1] == 0xC2) {
+				len--;
+			}
+			q = p + len;
+		}
+		if (!len) {
+			break;
+		}
+		line[len] = 0;
+		lines++;
+		while (*q == ' ') {
+			q++;
+		}
+		if (lines == max_lines && *q) {
+			/* Out of lines: end this one with "...". */
+			char buf[NOTE_MSG_LEN + 8];
+
+			put_s(put_s(buf, line), "...");
+			fit(f, buf, max_w, line, sizeof(line));
+		}
+		gfx_text(g, f, x, y, line, c);
+		y += lh;
+		p = q;
+	}
+	return lines;
+}
+
+/* "NOW", "5M", "2H", "3D" */
+static void age_short(char *p, int64_t s)
+{
+	if (s < 0) {
+		put_s(p, "");
+	} else {
+		age(p, s);
+	}
+}
+
+static void card_kicker(struct gfx *g, const struct note *n, int64_t age_s)
+{
+	char k[48], a[8], app[NOTE_APP_LEN];
+	int x = MARGIN + gfx_pill(g, &font_dep_11, MARGIN, KICKER_Y, cat_tag(n->cat),
+				  cat_color(n->cat), 0) + 6;
+	char *p;
+
+	upcase(app, n->app[0] ? n->app : "iPhone", sizeof(app));
+	p = put_s(k, app);
+	age_short(a, age_s);
+	if (a[0]) {
+		put_s(put_s(p, " " MIDDOT " "), a);
+	}
+	{
+		char shown[48];
+
+		fit(&font_dep_11, k, GFX_W - MARGIN - x, shown, sizeof(shown));
+		gfx_text(g, &font_dep_11, x, KICKER_Y, shown, JMC_TEXT);
+	}
+}
+
+static void draw_card(struct gfx *g, const struct ui_state *s)
+{
+	const struct note *n = &s->card;
+	char t[NOTE_TITLE_LEN], line[NOTE_TITLE_LEN + 4], pos[12];
+	int y = 74, body_lines = 4;
+	bool act = n->rule == RULE_ASK && n->has_neg;
+
+	card_kicker(g, n, s->card_age_s);
+
+	upcase(t, n->title[0] ? n->title : n->app, sizeof(t));
+	fit(&font_anton_34, t, GFX_W - 2 * MARGIN, line, sizeof(line));
+	gfx_text(g, &font_anton_34, MARGIN, HEAD1_Y, line, JMC_TEXT);
+
+	if (n->sub[0]) {
+		fit(&font_inter_13, n->sub, GFX_W - 2 * MARGIN, line, sizeof(line));
+		gfx_text(g, &font_inter_13, MARGIN, y, line, JMC_YELLOW);
+		y += 16;
+		body_lines--;
+	}
+	wrap(g, &font_inter_13, MARGIN, y, 16, GFX_W - 2 * MARGIN, body_lines, n->msg, JMC_TEXT);
+
+	/* "2/4": where this one sits in the inbox. */
+	if (s->card_total > 0) {
+		char *p = put_u(pos, (uint32_t)s->card_pos);
+
+		put_u(put_s(p, "/"), (uint32_t)s->card_total);
+		gfx_text_right(g, &font_dep_11, GFX_W - MARGIN, 166, pos, JMC_TEXT);
+	}
+	if (act) {
+		char label[NOTE_LABEL_LEN], shown[NOTE_LABEL_LEN + 4];
+		int w;
+
+		upcase(label, n->neg[0] ? n->neg : "Clear", sizeof(label));
+		fit(&font_anton_26, label, 70, shown, sizeof(shown));
+		w = gfx_pill(g, &font_anton_26, MARGIN, 166, shown, JMC_ORANGE, 0);
+		gfx_text(g, &font_dep_11, MARGIN + w + 6, 154, "PRESS 2X", JMC_TEXT);
+		gfx_text(g, &font_dep_11, MARGIN + w + 6, 166,
+			 s->card_pos < s->card_total ? "1X NEXT" : "1X CLOSE", JMC_TEXT);
+	} else {
+		footer(g, s->card_pos < s->card_total ? "[ PRESS: NEXT ]" : "[ PRESS: CLOSE ]",
+		       JMC_TEXT);
+	}
+}
+
+/* A solid block with a label in black Anton, centred. */
+static void block(struct gfx *g, int x, int y, int w, int h, uint8_t bg, const char *label)
+{
+	char shown[NOTE_LABEL_LEN + 4];
+	int tw;
+
+	gfx_fill(g, x, y, w, h, bg);
+	fit(&font_anton_26, label, w - 4, shown, sizeof(shown));
+	tw = gfx_text_width(&font_anton_26, shown);
+	gfx_text(g, &font_anton_26, x + (w - tw) / 2, y + (h + font_anton_26.cap) / 2, shown,
+		 JMC_BG);
+}
+
+static void draw_call(struct gfx *g, const struct ui_state *s)
+{
+	const struct note *n = &s->card;
+	char name[NOTE_TITLE_LEN], shown[NOTE_TITLE_LEN + 4], line[48], label[NOTE_LABEL_LEN];
+	char *p;
+
+	gfx_text(g, &font_dep_11, MARGIN, KICKER_Y, "INCOMING CALL", JMC_MINT);
+
+	upcase(name, n->title[0] ? n->title : "Unknown", sizeof(name));
+	if (gfx_text_width(&font_anton_52, name) <= GFX_W - 2 * MARGIN) {
+		gfx_text(g, &font_anton_52, MARGIN, 92, name, JMC_TEXT);
+	} else {
+		fit(&font_anton_34, name, GFX_W - 2 * MARGIN, shown, sizeof(shown));
+		gfx_text(g, &font_anton_34, MARGIN, 82, shown, JMC_TEXT);
+	}
+
+	/* "MOBILE · 0:04" */
+	upcase(name, n->sub[0] ? n->sub : n->app, sizeof(name));
+	p = put_s(line, name);
+	p = put_s(p, name[0] ? " " MIDDOT " " : "");
+	p = put_u(p, s->ring_s / 60);
+	p = put_s(p, ":");
+	put_02u(p, s->ring_s % 60);
+	fit(&font_dep_11, line, GFX_W - 2 * MARGIN, shown, sizeof(shown));
+	gfx_text(g, &font_dep_11, MARGIN, 116, shown, JMC_TEXT);
+
+	/* DECLINE (press twice) and ANSWER (press once), as in the mockup. */
+	if (n->has_neg) {
+		upcase(label, n->neg[0] ? n->neg : "Decline", sizeof(label));
+		gfx_text(g, &font_dep_11, MARGIN, 132, "PRESS 2X", JMC_TEXT);
+		block(g, MARGIN, 138, 81, 34, JMC_ORANGE, label);
+	}
+	if (n->has_pos) {
+		upcase(label, n->pos[0] ? n->pos : "Answer", sizeof(label));
+		gfx_text(g, &font_dep_11, 89, 132, "PRESS 1X", JMC_TEXT);
+		block(g, 89, 138, 81, 34, JMC_MINT, label);
+	}
+}
+
+static void inbox_subtitle(char *v, const struct ui_state *s)
+{
+	switch (s->ancs) {
+	case ANCS_OFF:
+		put_s(v, s->inbox_count ? "IPHONE AWAY " MIDDOT " OLD LIST" : "IPHONE NOT LINKED");
+		return;
+	case ANCS_LOOKING:
+		put_s(v, "ASKING THE IPHONE");
+		return;
+	case ANCS_MISSING:
+		put_s(v, "NO NOTIFICATIONS ON IPHONE");
+		return;
+	case ANCS_FAILED:
+		put_s(v, "NOTIFICATIONS FAILED");
+		return;
+	default:
+		break;
+	}
+	if (!s->inbox_count) {
+		put_s(v, "ALL CLEAR");
+		return;
+	}
+	{
+		char *p = put_s(put_u(v, (uint32_t)s->unread), " NEW");
+
+		if (s->last_min_of_day >= 0) {
+			unsigned int h = (unsigned int)s->last_min_of_day / 60;
+
+			if (!s->clock_24h) {
+				h %= 12;
+				if (h == 0) {
+					h = 12;
+				}
+			}
+			p = put_s(p, " " MIDDOT " LAST ");
+			p = s->clock_24h ? put_02u(p, h) : put_u(p, h);
+			p = put_s(p, ":");
+			put_02u(p, (uint32_t)s->last_min_of_day % 60);
+		}
+	}
+}
+
+static void draw_inbox(struct gfx *g, const struct ui_state *s)
+{
+	char v[48];
+
+	gfx_text(g, &font_anton_34, MARGIN, 37, "INBOX", JMC_ORANGE);
+	inbox_subtitle(v, s);
+	gfx_text(g, &font_dep_11, MARGIN, 55, v, JMC_TEXT);
+
+	for (int i = 0; i < s->nrows && i < UI_INBOX_ROWS; i++) {
+		const struct note *n = &s->rows[i];
+		char text[NOTE_TITLE_LEN + NOTE_MSG_LEN + 4], shown[64];
+		int y = 80 + i * 22, x;
+		char *p;
+
+		x = MARGIN + gfx_pill(g, &font_dep_11, MARGIN, y, cat_tag(n->cat), cat_color(n->cat),
+				      34) + 6;
+		p = put_s(text, n->title[0] ? n->title : n->app);
+		if (n->msg[0]) {
+			put_s(put_s(p, " " MIDDOT " "), n->msg);
+		}
+		fit(&font_inter_13, text, GFX_W - MARGIN - x, shown, sizeof(shown));
+		gfx_text(g, &font_inter_13, x, y + 1, shown, n->unread ? JMC_TEXT : JMC_MINT);
+	}
+	if (s->inbox_count) {
+		footer(g, "[ PRESS 2X TO READ ]", JMC_TEXT);
+		if (s->inbox_count > s->nrows) {
+			put_s(put_u(put_s(v, "+"), (uint32_t)(s->inbox_count - s->nrows)), "");
+			gfx_text_right(g, &font_dep_11, GFX_W - MARGIN, FOOT_Y, v, JMC_TEXT);
+		}
+	}
+}
+
 /* ---- button hold, reboot, power off ------------------------------------------ */
 
 static void draw_hold(struct gfx *g, const struct ui_state *s)
@@ -449,6 +803,15 @@ void ui_draw(struct gfx *g, const struct ui_state *s)
 		break;
 	case UI_PAIR:
 		draw_pair(g, s);
+		break;
+	case UI_INBOX:
+		draw_inbox(g, s);
+		break;
+	case UI_CARD:
+		draw_card(g, s);
+		break;
+	case UI_CALL:
+		draw_call(g, s);
 		break;
 	case UI_HOLD:
 		draw_hold(g, s);

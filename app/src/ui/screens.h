@@ -5,6 +5,7 @@
 
 #include "caltime.h"
 #include "gfx.h"
+#include "inbox.h"
 
 enum ui_screen {
 	UI_SPLASH,
@@ -12,6 +13,9 @@ enum ui_screen {
 	UI_STATUS,
 	UI_SYSTEM,
 	UI_PAIR,
+	UI_INBOX, /* the inbox list, a page after the face */
+	UI_CARD,  /* one notification */
+	UI_CALL,  /* an incoming call */
 	UI_HOLD,
 	UI_REBOOT,
 	UI_OFF,
@@ -45,6 +49,17 @@ enum ble_pair {
 	BLE_PAIR_DONE,
 	BLE_PAIR_FAILED,
 };
+
+/* Notifications from the iPhone (ancs.c fills it in). */
+enum ancs_state {
+	ANCS_OFF,     /* no encrypted link */
+	ANCS_LOOKING, /* discovering the service on the iPhone */
+	ANCS_ON,
+	ANCS_MISSING, /* the iPhone doesn't offer it */
+	ANCS_FAILED,
+};
+
+#define UI_INBOX_ROWS 4
 
 struct ui_state {
 	enum ui_screen screen;
@@ -81,6 +96,19 @@ struct ui_state {
 	bool wdt_running;
 
 	int hold_left_s;         /* UI_HOLD: seconds until the reboot */
+
+	/* Notifications */
+	enum ancs_state ancs;
+	int unread;              /* face and inbox */
+	int inbox_count;
+	int last_min_of_day;     /* inbox: local time of the newest arrival, -1 if unknown */
+	struct note rows[UI_INBOX_ROWS]; /* UI_INBOX: newest first */
+	int nrows;
+	struct note card;        /* UI_CARD and UI_CALL */
+	int64_t card_age_s;      /* -1 if unknown */
+	int card_pos;            /* UI_CARD: 1-based position in the inbox ... */
+	int card_total;          /* ... of this many */
+	uint32_t ring_s;         /* UI_CALL: seconds since it started ringing */
 };
 
 void ui_draw(struct gfx *g, const struct ui_state *s);
